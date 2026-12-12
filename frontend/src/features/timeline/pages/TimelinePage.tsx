@@ -1,0 +1,105 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router'
+
+import { useHotkey } from '../../../shared/hooks/useHotkey'
+import { todayIso } from '../../../shared/lib/dates'
+import { EmptyState } from '../../../shared/components/EmptyState'
+import { ErrorMessage } from '../../../shared/components/ErrorMessage'
+import { Icon } from '../../../shared/components/Icon'
+import { Loading } from '../../../shared/components/Loading'
+import { ProjectFilter } from '../../projects'
+import { useSubmissionWorkspace } from '../../submissions'
+import { Timeline } from '../components/Timeline'
+import { TimelineToolbar } from '../components/TimelineToolbar'
+import type { TimelineHandle } from '../components/useTimelineScroll'
+import { useZoomParam } from '../components/useZoomParam'
+
+/** Ngăn kéo chi tiết che bên phải, nên đưa mốc đang mở về phía trái */
+const BESIDE_DRAWER = 0.25
+
+/** Trang chủ: timeline chung cho mọi dự án. Trục ngày luôn hiện, ở mọi trạng thái. */
+export function TimelinePage() {
+  const { zoom, setZoom } = useZoomParam()
+  const workspace = useSubmissionWorkspace()
+  const { loaded, error, reload, projects, submissions, filter, selectedId, created } =
+    workspace
+  // Lần gửi trên link lúc mở trang: timeline cuộn tới đó
+  const [linkedId] = useState(selectedId)
+  const timeline = useRef<TimelineHandle>(null)
+  const today = todayIso()
+  const ready = projects.length > 0
+  useHotkey('t', () => timeline.current?.goTo(today))
+
+  const dates = useMemo(() => submissions.map((s) => s.submission_date), [submissions])
+  // Mỗi dự án một hàng, theo mã dự án (thứ tự API trả về)
+  const rows = useMemo(
+    () => projects.filter((p) => filter.length === 0 || filter.includes(p.project_id)),
+    [projects, filter.join('\n')],
+  )
+
+  // Khi mốc mới đã có trong dữ liệu thì cuộn tới nó
+  const createdShown =
+    created !== undefined &&
+    workspace.visible.some((s) => s.submission_id === created.submission_id)
+  useEffect(() => {
+    if (createdShown) timeline.current?.goTo(created.submission_date, BESIDE_DRAWER)
+  }, [createdShown, created])
+
+  /** Thông báo đè lên lưới, không thay thế trục ngày */
+  const notice = error ? (
+    <ErrorMessage error={error} onRetry={reload} />
+  ) : !loaded ? (
+    <Loading label="Loading timeline…" />
+  ) : !ready ? (
+    <EmptyState icon="folder" title="No projects yet">
+      <p>
+        Add a project from its Planliste Excel file, then record what you send and print the PDF.
+      </p>
+      <div className="actions">
+        <Link className="btn primary" to="/du-an/nap-file">
+          <Icon name="plus" />
+          Add project
+        </Link>
+      </div>
+    </EmptyState>
+  ) : submissions.length === 0 ? (
+    <p>No submissions yet. Click a day in a project’s row to create one.</p>
+  ) : undefined
+
+  return (
+    <div className="page-wide timeline-page">
+      <TimelineToolbar
+        zoom={zoom}
+        onZoom={setZoom}
+        timeline={timeline}
+        today={today}
+        onCreate={ready ? () => workspace.create() : undefined}
+        filter={
+          ready && (
+            <ProjectFilter
+              projects={projects}
+              selected={filter}
+              onChange={workspace.setFilter}
+            />
+          )
+        }
+      />
+      <Timeline
+        ref={timeline}
+        zoom={zoom}
+        today={today}
+        dates={dates}
+        projects={rows}
+        submissions={workspace.visible}
+        initialDate={submissions.find((s) => s.submission_id === linkedId)?.submission_date}
+        selectedId={selectedId}
+        // Nháy mốc mới khi ngăn kéo đã đóng, lúc người dùng nhìn thấy được
+        highlightId={selectedId ? undefined : created?.submission_id}
+        notice={notice}
+        onOpen={workspace.select}
+        onPickDay={ready ? workspace.create : undefined}
+      />
+      {workspace.panels}
+    </div>
+  )
+}

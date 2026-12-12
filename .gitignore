@@ -1,0 +1,28 @@
+# Bí mật
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# File Excel mẫu, và file gốc đã nạp khi chạy backend ngoài Docker
+/samples/
+/backend/data/
+
+# Chỗ duy nhất cho file tạm và thử nghiệm
+/tmp/
+.playwright-mcp/
+
+# File dự án thật: không commit
+*.xlsm
+*.xlsx
+*.pdf

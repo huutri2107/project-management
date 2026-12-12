@@ -1,0 +1,25 @@
+# Thư viện Python của backend, đúng phiên bản trong uv.lock. File này sinh ra từ uv.lock, không sửa tay:
+#   uv export --no-dev --no-hashes --no-emit-project --no-annotate --no-header -o requirements.txt
+# Cần Python 3.12+. Xuất PDF còn cần LibreOffice, đã có sẵn trong image Docker.
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+click==8.5.1
+et-xmlfile==2.0.0
+fastapi==0.168.0
+h11==0.16.0
+idna==3.22
+openpyxl==3.1.5
+opentelemetry-api==1.46.1
+psycopg==3.3.10
+psycopg-binary==3.3.10 ; implementation_name != 'pypy'
+pydantic==2.14.4
+pydantic-core==2.50.5
+pydantic-settings==2.16.4
+python-dotenv==1.2.4
+python-multipart==0.0.34
+starlette==1.10.0
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+tzdata==2026.6 ; sys_platform == 'win32'
+uvicorn==0.56.0

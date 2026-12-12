@@ -1,0 +1,7 @@
+/* Design system của app, xem frontend/README.md */
+@import './tokens.css';
+@import './base.css';
+@import './components.css';
+@import './drawer.css';
+@import './pickers.css';
+@import './layout.css';

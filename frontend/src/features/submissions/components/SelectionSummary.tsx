@@ -1,0 +1,73 @@
+import type { ProjectDrawing } from '../../projects'
+import { DrawingCode } from '../../../shared/components/DrawingCode'
+import { Icon } from '../../../shared/components/Icon'
+import { plural } from '../../../shared/lib/text'
+import { IndexChange } from './IndexChange'
+import type { NextIndexMap } from './useNextIndex'
+
+interface Props {
+  drawings: ProjectDrawing[]
+  selected: Set<number>
+  revised: Set<number>
+  nextIndex: NextIndexMap
+  disabled: boolean
+  onChange: (selected: Set<number>) => void
+}
+
+/** Những gì sắp được gửi, để soát lại trước khi lưu (lưu rồi chưa sửa được). */
+export function SelectionSummary(props: Props) {
+  const { drawings, selected, revised, nextIndex, disabled, onChange } = props
+  if (selected.size === 0) return null
+  const chosen = drawings.filter((drawing) => selected.has(drawing.drawing_id))
+  const firstTime = chosen.filter((drawing) => drawing.current_index === null).length
+
+  function remove(id: number) {
+    const next = new Set(selected)
+    next.delete(id)
+    onChange(next)
+  }
+
+  return (
+    <section className="selection" aria-label="Selected drawings">
+      <header>
+        <h3>Sending {plural(chosen.length, 'drawing')}</h3>
+        <button
+          type="button"
+          className="ghost small"
+          disabled={disabled}
+          onClick={() => onChange(new Set())}
+        >
+          Clear all
+        </button>
+      </header>
+      <p className="selection-counts">
+        <b>{revised.size} revised</b> · {firstTime} first time ·{' '}
+        {chosen.length - revised.size - firstTime} unchanged
+      </p>
+      <ul>
+        {chosen.map((drawing) => (
+          <li key={drawing.drawing_id} title={drawing.drawing_name ?? undefined}>
+            <DrawingCode code={drawing.drawing_code} />
+            <span className="index-preview">
+              <IndexChange
+                drawing={drawing}
+                selected
+                revised={revised.has(drawing.drawing_id)}
+                nextIndex={nextIndex}
+              />
+            </span>
+            <button
+              type="button"
+              className="ghost icon-button"
+              aria-label={`Remove ${drawing.drawing_code}`}
+              disabled={disabled}
+              onClick={() => remove(drawing.drawing_id)}
+            >
+              <Icon name="close" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}

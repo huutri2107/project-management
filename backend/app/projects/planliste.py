@@ -1,0 +1,323 @@
+"""Đọc file Excel Planliste (sheet DOCUMENTLIST). Không dùng API hay database.
+
+Bố cục sheet xem trong docs/tasks/README.md, quy tắc đọc trong docs/tasks/03-nap-file-excel.md.
+
+    planliste = read_planliste(Path("file.xlsm").read_bytes())
+
+File không đọc được hoặc có dữ liệu sai thì ném PlanlisteError, liệt kê các lỗi tìm thấy.
+"""
+
+import re
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import date, datetime
+from io import BytesIO
+
+from openpyxl import load_workbook
+from openpyxl.utils import column_index_from_string, get_column_letter
+from openpyxl.worksheet.worksheet import Worksheet
+
+SHEET_NAME = "DOCUMENTLIST"
+
+# Dòng nhóm đầu tiên nằm trên dòng bản vẽ đầu tiên
+FIRST_SECTION_ROW = 29
+FIRST_DRAWING_ROW = 32
+# Cột gửi G -> AU
+FIRST_SEND_COLUMN = column_index_from_string("G")
+LAST_SEND_COLUMN = column_index_from_string("AU")
+
+# Mã nhóm như R(021)01.1: một từ liền, có chữ số. Dòng chữ khác không có mã là dòng bị bỏ qua.
+SECTION_PATTERN = re.compile(r"\S*\d\S*")
+REVISION_PATTERN = re.compile(r"0|[a-z]+")
+
+# Mã ở dòng 15 / 16 / 17
+SEND_CODES = (
+    ("status", 15, "Status", ("V", "P", "F")),
+    ("format", 16, "Format", ("H", "S")),
+    ("channel", 17, "Ausgabe", ("P", "M", "W")),
+)
+
+MAX_ERRORS_SHOWN = 20
+
+
+class PlanlisteError(ValueError):
+    def __init__(self, errors: list[str]) -> None:
+        self.errors = errors
+        shown = errors[:MAX_ERRORS_SHOWN]
+        if len(errors) > len(shown):
+            shown.append(f"... and {len(errors) - len(shown)} more errors.")
+        super().__init__("\n".join(shown))
+
+
+@dataclass(frozen=True)
+class Drawing:
+    excel_row: int
+    drawing_code: str
+    drawing_name: str | None
+    section: str | None
+
+
+@dataclass(frozen=True)
+class Item:
+    excel_row: int
+    revision_index: str
+
+
+@dataclass(frozen=True)
+class Send:
+    versand_nr: int
+    submission_date: date
+    status: str
+    format: str
+    channel: str
+    items: list[Item]
+
+
+@dataclass(frozen=True)
+class SkippedRow:
+    excel_row: int
+    text: str
+
+
+@dataclass(frozen=True)
+class Planliste:
+    project_id: str
+    project_name: str | None
+    start_date: date | None
+    recipient: str | None
+    drawings: list[Drawing]
+    sends: list[Send]
+    skipped_rows: list[SkippedRow]
+    warnings: list[str]
+
+
+def read_planliste(content: bytes) -> Planliste:
+    sheet, formula_rows = _open(content)
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    project_id = _text(sheet["B2"])
+    if project_id is None:
+        errors.append("Cell B2 (Projekt ID) is empty.")
+    elif "/" in project_id:  # Projekt ID nằm trong đường dẫn API /projects/{id}/...
+        errors.append(f"Cell B2 (Projekt ID) must not contain '/', found {project_id!r}.")
+
+    start_date = _date(sheet["B4"].value)
+    if start_date is None and _text(sheet["B4"]) is not None:
+        warnings.append(f"Cell B4 (start date) is not a date ({sheet['B4'].value!r}): left empty.")
+
+    drawings, skipped_rows = _read_drawings(sheet, formula_rows)
+    _check_unique_codes(drawings, errors)
+    sends = _read_sends(sheet, drawings, errors)
+    _warn_ignored_cells(sheet, drawings, skipped_rows, warnings)
+
+    if errors:
+        raise PlanlisteError(errors)
+    return Planliste(
+        project_id=project_id,
+        project_name=_text(sheet["B3"]),
+        start_date=start_date,
+        recipient=_text(sheet["A12"]),
+        drawings=drawings,
+        sends=sends,
+        skipped_rows=skipped_rows,
+        warnings=warnings,
+    )
+
+
+def read_drawing_codes(content: bytes) -> dict[int, str]:
+    """Mã bản vẽ (cột C) theo số dòng, đọc giống hệt lúc nạp file."""
+    workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
+    try:
+        rows = workbook[SHEET_NAME].iter_rows(min_row=FIRST_DRAWING_ROW, min_col=3, max_col=3)
+        codes = {number: _displayed_text(cell) for number, (cell,) in enumerate(rows, start=FIRST_DRAWING_ROW)}
+    finally:
+        workbook.close()
+    return {number: code for number, code in codes.items() if code is not None}
+
+
+def _open(content: bytes) -> tuple[Worksheet, set[int]]:
+    """Trả về sheet (giá trị đã tính) và các dòng có công thức ở cột C (dòng đếm bản vẽ)."""
+    try:
+        workbook = load_workbook(BytesIO(content), data_only=True)
+        formulas = load_workbook(BytesIO(content), read_only=True, data_only=False)
+    except Exception as exc:  # openpyxl ném nhiều loại lỗi khác nhau với file hỏng
+        raise PlanlisteError(
+            ["Could not read the file. Choose an Excel Planliste file (.xlsm or .xlsx)."]
+        ) from exc
+    try:
+        if SHEET_NAME not in workbook.sheetnames:
+            raise PlanlisteError([f'The file has no sheet "{SHEET_NAME}".'])
+        formula_rows = {
+            row
+            for row, (value,) in enumerate(
+                formulas[SHEET_NAME].iter_rows(min_col=3, max_col=3, values_only=True), start=1
+            )
+            if isinstance(value, str) and value.startswith("=")
+        }
+    finally:
+        formulas.close()
+    return workbook[SHEET_NAME], formula_rows
+
+
+def _read_drawings(sheet: Worksheet, formula_rows: set[int]) -> tuple[list[Drawing], list[SkippedRow]]:
+    drawings: list[Drawing] = []
+    skipped: list[SkippedRow] = []
+    section: str | None = None
+
+    for row in range(FIRST_SECTION_ROW, sheet.max_row + 1):
+        name = _text(sheet[f"A{row}"])
+        if row in formula_rows:  # dòng đếm bản vẽ; dòng có tên thì báo là bị bỏ qua
+            if name is not None:
+                skipped.append(SkippedRow(row, name))
+            continue
+        code = _displayed_text(sheet[f"C{row}"])
+
+        if code is None:
+            if name is None:
+                continue
+            if SECTION_PATTERN.fullmatch(name):
+                section = name
+            elif row >= FIRST_DRAWING_ROW:
+                skipped.append(SkippedRow(row, name))
+            continue
+
+        if row < FIRST_DRAWING_ROW:
+            skipped.append(SkippedRow(row, name or code))
+            continue
+
+        drawings.append(Drawing(excel_row=row, drawing_code=code, drawing_name=name, section=section))
+    return drawings, skipped
+
+
+def _check_unique_codes(drawings: list[Drawing], errors: list[str]) -> None:
+    rows_by_code: defaultdict[str, list[int]] = defaultdict(list)
+    for drawing in drawings:
+        rows_by_code[drawing.drawing_code].append(drawing.excel_row)
+    for code, rows in rows_by_code.items():
+        if len(rows) > 1:
+            errors.append(f"Drawing code {code} appears more than once, on rows {', '.join(map(str, rows))}.")
+
+
+def _read_sends(sheet: Worksheet, drawings: list[Drawing], errors: list[str]) -> list[Send]:
+    """Mỗi cột gửi có giá trị ở dòng 6 là một lần gửi, kể cả khi không có bản vẽ nào."""
+    sends: list[Send] = []
+    column_by_nr: dict[int, str] = {}
+
+    for column in range(FIRST_SEND_COLUMN, LAST_SEND_COLUMN + 1):
+        letter = get_column_letter(column)
+        nr_cell = sheet.cell(6, column)
+        if _text(nr_cell) is None:
+            continue
+        error_count = len(errors)
+
+        versand_nr = _integer(nr_cell.value)
+        if versand_nr is None or versand_nr < 1:
+            errors.append(f"Cell {letter}6: Versand Nr must be a positive whole number, found {nr_cell.value!r}.")
+        elif versand_nr in column_by_nr:
+            errors.append(f"Versand Nr {versand_nr} appears in both column {column_by_nr[versand_nr]} and column {letter}.")
+        else:
+            column_by_nr[versand_nr] = letter
+
+        submission_date = _send_date(sheet, column)
+        if submission_date is None:
+            values = ", ".join(repr(sheet.cell(row, column).value) for row in (7, 8, 9))
+            errors.append(
+                f"Column {letter}: invalid submission date in rows 7-9 (Tag, Monat, 2-digit Jahr): {values}."
+            )
+
+        codes: dict[str, str] = {}
+        for field, row, label, allowed in SEND_CODES:
+            value = _text(sheet.cell(row, column))
+            if value in allowed:
+                codes[field] = value
+            else:
+                current = "it is empty" if value is None else f"found {value!r}"
+                errors.append(f"Cell {letter}{row} ({label}) must be {'/'.join(allowed)}, {current}.")
+
+        items: list[Item] = []
+        for drawing in drawings:
+            revision_index = _text(sheet.cell(drawing.excel_row, column))
+            if revision_index is None:
+                continue
+            if REVISION_PATTERN.fullmatch(revision_index):
+                items.append(Item(drawing.excel_row, revision_index))
+            else:
+                errors.append(
+                    f"Cell {letter}{drawing.excel_row}: index must be 0 or a lowercase letter (a, b, c...), "
+                    f"found {revision_index!r}."
+                )
+
+        if len(errors) == error_count:
+            sends.append(Send(versand_nr, submission_date, items=items, **codes))
+
+    return sorted(sends, key=lambda send: send.versand_nr)
+
+
+def _warn_ignored_cells(
+    sheet: Worksheet, drawings: list[Drawing], skipped: list[SkippedRow], warnings: list[str]
+) -> None:
+    """Báo các ô index sẽ không được nạp, để không mất lịch sử mà người dùng không biết."""
+    drawing_rows = [drawing.excel_row for drawing in drawings]
+    skipped_numbers = {row.excel_row for row in skipped}
+    for column in range(FIRST_SEND_COLUMN, LAST_SEND_COLUMN + 1):
+        has_nr = _text(sheet.cell(6, column)) is not None
+        rows = skipped_numbers if has_nr else [*drawing_rows, *skipped_numbers]
+        ignored = sorted(row for row in rows if _text(sheet.cell(row, column)) is not None)
+        if ignored:
+            reason = "the row has no drawing code" if has_nr else "the column has no Versand Nr in row 6"
+            cells = ", ".join(f"{get_column_letter(column)}{row}" for row in ignored[:10])
+            more = f" and {len(ignored) - 10} more cells" if len(ignored) > 10 else ""
+            warnings.append(f"Cells not imported, {cells}{more}: {reason}.")
+
+
+def _text(cell) -> str | None:
+    """Giá trị ô dưới dạng chữ, bỏ khoảng trắng hai đầu; ô trống là None.
+
+    Số nguyên viết không có phần thập phân (0 -> '0').
+    """
+    value = cell.value
+    if value is None:
+        return None
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, datetime):
+        value = value.date()
+    return str(value).strip() or None
+
+
+def _displayed_text(cell) -> str | None:
+    """Như _text, nhưng số trong ô định dạng toàn số 0 (ví dụ `00000000`)
+    giữ các số 0 ở đầu như khi xem trong Excel.
+    """
+    text = _text(cell)
+    if isinstance(cell.value, (int, float)) and re.fullmatch("0+", cell.number_format):
+        return text.zfill(len(cell.number_format))
+    return text
+
+
+def _integer(value: object) -> int | None:
+    if type(value) is int:
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and re.fullmatch(r"\s*[0-9]+\s*", value):
+        return int(value)
+    return None
+
+
+def _date(value: object) -> date | None:
+    """Ô Excel định dạng ngày; chữ hay số thường không được coi là ngày."""
+    if isinstance(value, datetime):
+        return value.date()
+    return value if isinstance(value, date) else None
+
+
+def _send_date(sheet: Worksheet, column: int) -> date | None:
+    day, month, year = (_integer(sheet.cell(row, column).value) for row in (7, 8, 9))
+    if day is None or month is None or year is None or not 0 <= year <= 99:
+        return None
+    try:
+        return date(2000 + year, month, day)
+    except ValueError:
+        return None

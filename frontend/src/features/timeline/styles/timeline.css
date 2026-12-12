@@ -1,0 +1,617 @@
+/* Trang timeline: thanh công cụ, trục ngày, mỗi dự án một hàng. */
+.app-main > .timeline-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100vh;
+  min-height: 34rem;
+  margin-block: calc(-1 * var(--space-6)) calc(-1 * var(--space-7));
+  padding-block: var(--space-4);
+}
+
+.tl-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.tl-toolbar h1 {
+  margin-right: var(--space-2);
+  font-size: var(--text-xl);
+}
+
+.tl-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.tl-toolbar .tl-create {
+  margin-left: auto;
+}
+
+/* ---------- Khung timeline: chiếm phần còn lại, các hàng chia đều chiều cao ---------- */
+.tl {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Bảng nền tối hơn các thẻ, để khe giữa các hàng đọc được */
+.tl.panel {
+  background: var(--color-bg-board);
+}
+
+/* Lưới ngày luôn hiện; thông báo nằm đè lên phần thân */
+.tl-view {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tl-notice {
+  position: absolute;
+  inset: 7.5rem var(--space-4) auto;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.tl-notice > * {
+  max-width: 30rem;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-float);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+}
+
+.tl-notice > :is(.loading, p) {
+  padding: var(--space-3) var(--space-4);
+}
+
+.tl-notice > .empty-state {
+  padding: var(--space-5) var(--space-6);
+}
+
+.tl-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-color: var(--color-border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.tl-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.tl-canvas {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.tl-header,
+.tl-row {
+  display: flex;
+}
+
+/* Hàng giãn để lấp khung (tối đa ROW_MAX_HEIGHT trong layout.ts) */
+.tl-row {
+  flex: 1 0 auto;
+}
+
+/* Hàng trống cuối: lưới ngày tiếp tục xuống hết khung, kể cả khi chưa có dự án nào */
+.tl-row.tl-fill {
+  flex: 1 0 8rem;
+}
+
+.tl-fill > .tl-track {
+  cursor: default;
+}
+
+/* Cột tên dự án dính bên trái */
+.tl-label {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  flex: none;
+  width: var(--tl-label);
+  background: var(--color-bg-board);
+}
+
+/* ---------- Trục ngày ---------- */
+.tl-header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-board);
+}
+
+.tl-header > .tl-label {
+  display: flex;
+  align-items: flex-end;
+  padding: 0 var(--space-5) var(--space-3);
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.tl-months,
+.tl-days {
+  position: relative;
+}
+
+.tl-months {
+  height: 2.25rem;
+}
+
+.tl-days {
+  height: 3rem;
+}
+
+.zoom-quarter .tl-days {
+  height: 2rem;
+}
+
+.tl-month {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  overflow: clip;
+  border-left: 1px solid var(--color-grid-strong);
+  white-space: nowrap;
+}
+
+.tl-month span {
+  position: sticky;
+  left: calc(var(--tl-label) + var(--space-3));
+  display: inline-block;
+  margin-left: var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 2.25rem;
+}
+
+button.tl-day {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 0;
+  /* Viền trong suốt tạo khe giữa các ô mà không đổi toạ độ ngày */
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle) padding-box;
+  box-shadow: none;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+button.tl-day:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--color-track) padding-box;
+  box-shadow: none;
+}
+
+.tl-day span {
+  color: var(--color-text-faint);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.tl-day b {
+  display: grid;
+  place-items: center;
+  min-width: 1.625rem;
+  height: 1.25rem;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+
+.tl-day.weekend {
+  color: var(--color-text-faint);
+}
+
+button.tl-day.hovered,
+button.tl-day.hovered:hover:not(:disabled) {
+  background: var(--color-accent-soft) padding-box;
+  color: var(--color-accent-hover);
+}
+
+button.tl-day.today,
+button.tl-day.today:hover:not(:disabled) {
+  background: var(--gradient-accent) padding-box;
+  color: var(--color-on-accent);
+  font-weight: 700;
+}
+
+.tl-day.today span {
+  color: var(--color-on-accent);
+}
+
+/* Phóng theo quý: mỗi ngày quá hẹp để làm ô */
+.zoom-quarter button.tl-day {
+  align-items: flex-start;
+  padding-left: 0;
+  border-width: 0;
+  color: var(--color-text-muted);
+}
+
+.zoom-quarter button.tl-day:not(.today, .hovered, :hover) {
+  background: transparent;
+}
+
+/* ---------- Hàng dự án: mỗi dự án một dải thẻ, cách nhau một khe ---------- */
+.tl-row + .tl-row {
+  margin-top: var(--space-2);
+}
+
+.tl-row > .tl-label {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--space-2);
+}
+
+/* Thẻ tên dự án */
+.tl-project {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-tint);
+}
+
+.tl-project .icon-tile {
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: var(--space-1);
+}
+
+.tl-project :is(strong, small) {
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tl-project strong {
+  font-size: var(--text-sm);
+}
+
+.tl-project small {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.tl-project p {
+  margin-top: auto;
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.tl-project p b {
+  color: var(--color-text);
+  font-size: var(--text-xl);
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-track {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background-color: var(--color-bg);
+  cursor: pointer;
+}
+
+/* Hàng trống cuối: lưới ngày tiếp tục xuống hết khung, kể cả khi chưa có dự án nào */
+.tl-row.tl-fill {
+  flex: 1 0 7rem;
+}
+
+.tl-fill > .tl-track {
+  cursor: default;
+}
+
+/* Cuối tuần, vạch đầu tuần (đậm hơn), vạch ngày. Khoảng ngày luôn bắt đầu từ Thứ Hai. */
+.tl-track {
+  background-image:
+    linear-gradient(to right, transparent calc(500% / 7), var(--color-weekend) calc(500% / 7)),
+    linear-gradient(to right, var(--color-grid-strong) 1px, transparent 1px),
+    linear-gradient(to right, var(--color-grid) 1px, transparent 1px);
+  background-size:
+    calc(var(--tl-day) * 7) 100%,
+    calc(var(--tl-day) * 7) 100%,
+    var(--tl-day) 100%;
+}
+
+/* Cột quá hẹp để kẻ từng ngày */
+.zoom-quarter .tl-track {
+  background-image:
+    linear-gradient(to right, transparent calc(500% / 7), var(--color-weekend) calc(500% / 7)),
+    linear-gradient(to right, var(--color-grid) 1px, transparent 1px);
+  background-size:
+    calc(var(--tl-day) * 7) 100%,
+    calc(var(--tl-day) * 7) 100%;
+}
+
+.tl-lanes {
+  position: relative;
+}
+
+.tl-month-line,
+.tl-today,
+.tl-hover,
+.tl-ghost {
+  position: absolute;
+  pointer-events: none;
+}
+
+.tl-month-line,
+.tl-today,
+.tl-hover {
+  top: 0;
+  bottom: 0;
+}
+
+.tl-month-line {
+  width: 1px;
+  background: var(--color-border-strong);
+}
+
+/* Một vạch "hôm nay" suốt chiều cao; trục ngày và cột tên dự án nằm đè lên nó */
+.tl-today {
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-accent);
+  box-shadow: 0 0 12px 1px rgba(30, 140, 215, 0.65);
+  opacity: 0.85;
+}
+
+.tl-hover {
+  background: var(--color-accent);
+  opacity: 0.07;
+}
+
+/* Ô viền đứt dưới con trỏ: bấm để tạo lần gửi */
+.tl-ghost {
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  border: 1.5px dashed var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  box-shadow: var(--glow-soft);
+  color: var(--color-accent-hover);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  animation: fade-in 0.12s var(--ease-out);
+}
+
+/* ---------- Mốc: thẻ có vạch màu status ở mép trên ---------- */
+button.tl-card {
+  position: absolute;
+  z-index: 1;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 3px;
+  min-height: 0;
+  padding: 3px 7px 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: linear-gradient(160deg, #1b2937, #131b24);
+  box-shadow:
+    inset 0 3px 0 var(--status-line),
+    0 8px 18px rgba(0, 0, 0, 0.45);
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-align: left;
+  transition:
+    transform 0.14s var(--ease-out),
+    border-color 0.14s,
+    box-shadow 0.14s var(--ease-out);
+}
+
+button.tl-card:hover:not(:disabled) {
+  z-index: 2;
+  border-color: var(--color-accent);
+  background: linear-gradient(160deg, #24384b, #182433);
+  box-shadow:
+    inset 0 3px 0 var(--status-line),
+    var(--glow-accent);
+  transform: translateY(-2px);
+}
+
+button.tl-card.selected {
+  z-index: 2;
+  border-color: var(--color-accent);
+  box-shadow:
+    inset 0 3px 0 var(--status-line),
+    0 0 0 2px var(--color-accent),
+    var(--glow-accent);
+}
+
+.tl-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.tl-card-top b {
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.tl-card .tl-status {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 5px;
+  background: var(--status-bg);
+  color: var(--status-text);
+  font-size: var(--text-2xs);
+  font-style: normal;
+  font-weight: 800;
+}
+
+.tl-card-count {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+}
+
+.tl-card-count strong {
+  color: var(--color-text);
+  font-size: var(--text-xl);
+  font-weight: 700;
+}
+
+.tl-card small {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.zoom-week button.tl-card {
+  padding-inline: var(--space-3);
+}
+
+.zoom-week .tl-card-count {
+  font-size: var(--text-xs);
+}
+
+.zoom-week .tl-card-count strong {
+  font-size: var(--text-2xl);
+}
+
+.zoom-quarter button.tl-card {
+  padding-inline: 0;
+  border-radius: var(--radius-sm);
+  text-align: center;
+}
+
+.zoom-quarter .tl-card-top {
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* Mốc vừa tạo */
+.tl-card.highlight {
+  animation: tl-flash 1.2s var(--ease-out) 3;
+}
+
+@keyframes tl-flash {
+  0% {
+    box-shadow: 0 0 0 0 var(--color-accent);
+  }
+
+  100% {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+
+/* ---------- Thẻ thông tin nhanh ---------- */
+.tl-tip {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-float);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(12px);
+  font-size: var(--text-sm);
+  pointer-events: none;
+  animation: rise-in 0.14s var(--ease-out);
+}
+
+.tl-tip p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-1);
+}
+
+.tl-tip p:last-child {
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.tl-tip .tl-tip-project {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+/* ---------- Chú thích mã ---------- */
+.tl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-xs);
+}
+
+.tl-legend small {
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+}
+
+.tl-legend p {
+  margin-left: auto;
+  color: var(--color-text-faint);
+}
+
+@media (max-width: 760px) {
+  .app-main > .timeline-page {
+    height: auto;
+    margin-block: 0;
+    padding-block: 0;
+  }
+
+  .tl {
+    flex: none;
+    height: 75vh;
+  }
+
+  .tl-toolbar .tl-create {
+    margin-left: 0;
+  }
+}

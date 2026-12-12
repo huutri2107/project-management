@@ -1,0 +1,487 @@
+"""API dự án và lần gửi (task 04).
+
+Dữ liệu được chèn thẳng bằng SQL, không phụ thuộc phần nạp file Excel.
+"""
+
+import json
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+
+import psycopg
+import pytest
+import uvicorn
+from fastapi.testclient import TestClient
+
+from app.core.db import connect
+from app.main import app
+
+PROJECT = "P26_TEST_A"
+OTHER = "P26_TEST_B"
+
+
+@pytest.fixture
+def conn(database: str) -> Iterator[psycopg.Connection]:
+    with connect(autocommit=True) as conn:
+        yield conn
+
+
+@pytest.fixture
+def drawings(conn: psycopg.Connection) -> list[int]:
+    """Dự án PROJECT với 3 bản vẽ (thứ tự chèn khác thứ tự mã), chưa gửi lần nào."""
+    add_project(conn, PROJECT, "Dự án A")
+    first = add_drawing(conn, PROJECT, "CODE-9", "R(021)01.1")
+    second = add_drawing(conn, PROJECT, "CODE-2", "R(021)01.1")
+    third = add_drawing(conn, PROJECT, "CODE-3", "R(021)01.2")
+    return [first, second, third]
+
+
+def add_project(conn: psycopg.Connection, project_id: str, name: str | None = None) -> None:
+    conn.execute(
+        "INSERT INTO projects (project_id, project_name) VALUES (%s, %s)",
+        (project_id, name),
+    )
+
+
+def add_drawing(conn: psycopg.Connection, project_id: str, code: str, section: str | None = None) -> int:
+    return conn.execute(
+        "INSERT INTO drawings (project_id, drawing_code, drawing_name, section)"
+        " VALUES (%s, %s, %s, %s) RETURNING drawing_id",
+        (project_id, code, f"Tên {code}", section),
+    ).fetchone()["drawing_id"]
+
+
+def add_history(
+    conn: psycopg.Connection,
+    project_id: str,
+    versand_nr: int,
+    items: dict[int, str],
+    date: str = "2026-03-06",
+) -> int:
+    """Một lần gửi có sẵn, như dữ liệu nạp từ file Excel."""
+    submission_id = conn.execute(
+        "INSERT INTO submissions (project_id, versand_nr, submission_date, status, format, channel)"
+        " VALUES (%s, %s, %s, 'P', 'H', 'W') RETURNING submission_id",
+        (project_id, versand_nr, date),
+    ).fetchone()["submission_id"]
+    for drawing_id, index in items.items():
+        conn.execute(
+            "INSERT INTO submission_items (submission_id, drawing_id, revision_index) VALUES (%s, %s, %s)",
+            (submission_id, drawing_id, index),
+        )
+    return submission_id
+
+
+def count(conn: psycopg.Connection, table: str) -> int:
+    return conn.execute(f"SELECT count(*) AS n FROM {table}").fetchone()["n"]
+
+
+def body(drawing_ids: list[int], **values: object) -> dict:
+    return {
+        "submission_date": "2026-12-12",
+        "status": "V",
+        "format": "S",
+        "channel": "M",
+        "drawing_ids": drawing_ids,
+    } | values
+
+
+def create(client: TestClient, drawing_ids: list[int], project_id: str = PROJECT, **values: object) -> dict:
+    response = client.post(f"/api/projects/{project_id}/submissions", json=body(drawing_ids, **values))
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def indexes(submission: dict) -> dict[str, str]:
+    return {d["drawing_code"]: d["revision_index"] for d in submission["drawings"]}
+
+
+def preview(client: TestClient, drawing_ids: list[int], project_id: str = PROJECT):
+    return client.get(f"/api/projects/{project_id}/drawings/next-index", params={"drawing_ids": drawing_ids})
+
+
+def test_index_changes_only_when_revised(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
+    first, second, _ = drawings
+
+    one = create(client, [first])
+    two = create(client, [first, second])
+    three = create(client, [second, first], revised_ids=[first])
+    four = create(client, [first, second], revised_ids=[second, first])
+    five = create(client, [first, second])
+
+    assert [s["versand_nr"] for s in (one, two, three, four, five)] == [1, 2, 3, 4, 5]
+    assert indexes(one) == {"CODE-9": "0"}
+    assert indexes(two) == {"CODE-9": "0", "CODE-2": "0"}
+    assert indexes(three) == {"CODE-9": "a", "CODE-2": "0"}
+    assert indexes(four) == {"CODE-9": "b", "CODE-2": "a"}
+    assert indexes(five) == {"CODE-9": "b", "CODE-2": "a"}
+
+
+def test_never_sent_gets_zero_even_if_revised(client: TestClient, drawings: list[int]) -> None:
+    created = create(client, drawings[:1], revised_ids=drawings[:1])
+    assert indexes(created) == {"CODE-9": "0"}
+
+
+def test_revised_ids_must_be_sent(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
+    first, second, _ = drawings
+    response = client.post(f"/api/projects/{PROJECT}/submissions", json=body([first], revised_ids=[second]))
+    assert response.status_code == 422, response.text
+    assert count(conn, "submissions") == 0
+
+
+def test_create_returns_and_stores_the_submission(
+    client: TestClient, conn: psycopg.Connection, drawings: list[int]
+) -> None:
+    first, second, third = drawings
+
+    created = create(client, [third, first], status="F", format="H", channel="P")
+
+    assert created == client.get(f"/api/submissions/{created['submission_id']}").json()
+    assert {k: created[k] for k in created if k not in ("submission_id", "drawings")} == {
+        "project_id": PROJECT,
+        "project_name": "Dự án A",
+        "versand_nr": 1,
+        "submission_date": "2026-12-12",
+        "status": "F",
+        "format": "H",
+        "channel": "P",
+        "drawing_count": 2,
+    }
+    # Theo thứ tự nạp, không theo thứ tự gửi lên
+    assert created["drawings"][0] == {
+        "drawing_id": first,
+        "drawing_code": "CODE-9",
+        "drawing_name": "Tên CODE-9",
+        "section": "R(021)01.1",
+        "revision_index": "0",
+    }
+    assert [d["drawing_id"] for d in created["drawings"]] == [first, third]
+    stored = conn.execute(
+        "SELECT DISTINCT d.project_id FROM submission_items i JOIN drawings d USING (drawing_id)"
+    ).fetchall()
+    assert stored == [{"project_id": PROJECT}]
+
+
+def test_continues_imported_history(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
+    """Như file mẫu: đã có 41 lần gửi, bản vẽ đang ở index `c`."""
+    first, second, _ = drawings
+    history = {1: "0", 10: "a", 20: "b", 30: "c"}
+    for nr in range(1, 42):
+        add_history(conn, PROJECT, nr, {first: history[nr]} if nr in history else {})
+
+    unchanged = create(client, [first, second])
+    revised = create(client, [first], revised_ids=[first])
+
+    assert unchanged["versand_nr"] == 42
+    assert indexes(unchanged) == {"CODE-9": "c", "CODE-2": "0"}
+    assert indexes(revised) == {"CODE-9": "d"}
+
+
+def test_latest_index_follows_versand_nr(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
+    """Lần gửi 2 được ghi sau lần 3 và có ngày muộn hơn: index gần nhất vẫn là của lần 3."""
+    first = drawings[0]
+    add_history(conn, PROJECT, 3, {first: "b"}, date="2026-01-01")
+    add_history(conn, PROJECT, 2, {first: "a"}, date="2026-06-01")
+
+    created = create(client, [first], revised_ids=[first])
+
+    assert created["versand_nr"] == 4
+    assert indexes(created) == {"CODE-9": "c"}
+
+
+def test_date_earlier_than_previous_send_is_allowed(client: TestClient, drawings: list[int]) -> None:
+    create(client, drawings[:1], submission_date="2026-12-12")
+    earlier = create(client, drawings[:1], submission_date="2026-01-05")
+    assert earlier["versand_nr"] == 2
+    assert indexes(earlier) == {"CODE-9": "0"}
+
+
+def test_versand_nr_is_per_project(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
+    add_project(conn, OTHER)
+    other = add_drawing(conn, OTHER, "CODE-9")
+    add_history(conn, OTHER, 41, {other: "c"})
+
+    assert create(client, drawings[:1])["versand_nr"] == 1
+    assert create(client, [other], project_id=OTHER)["versand_nr"] == 42
+
+
+def test_preview_next_index(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
+    first, second, _ = drawings
+    add_history(conn, PROJECT, 5, {first: "c"})
+
+    response = preview(client, [second, first])
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "project_id": PROJECT,
+        "next_versand_nr": 6,
+        "drawings": [
+            {"drawing_id": first, "drawing_code": "CODE-9", "current_index": "c", "next_index": "d"},
+            {"drawing_id": second, "drawing_code": "CODE-2", "current_index": None, "next_index": "0"},
+        ],
+    }
+    assert count(conn, "submissions") == 1
+
+
+def test_no_revision_past_z(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
+    first, second, _ = drawings
+    add_history(conn, PROJECT, 1, {first: "z"})
+
+    shown = preview(client, [first, second]).json()["drawings"]
+    assert [(d["current_index"], d["next_index"]) for d in shown] == [("z", None), (None, "0")]
+
+    url = f"/api/projects/{PROJECT}/submissions"
+    response = client.post(url, json=body([second, first], revised_ids=[first]))
+    assert response.status_code == 409
+    assert response.json() == {"detail": "No index left after 'z' for drawings: CODE-9 (currently 'z')."}
+    # Không ghi gì, kể cả cho bản vẽ còn hợp lệ
+    assert (count(conn, "submissions"), count(conn, "submission_items")) == (1, 1)
+
+    # Gửi lại mà không sửa thì vẫn được
+    assert indexes(create(client, [first])) == {"CODE-9": "z"}
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"drawing_ids": []},
+        {"drawing_ids": [0]},
+        {"drawing_ids": [2**63]},
+        {"status": "X"},
+        {"format": "X"},
+        {"channel": "X"},
+        {"submission_date": "2026-02-30"},
+        {"submission_date": "1999-12-31"},
+        {"submission_date": "2100-01-01"},
+        {"versand_nr": 7},
+        {"revised_ids": [999]},
+        {"revised_ids": None},
+    ],
+)
+def test_invalid_body(client: TestClient, conn: psycopg.Connection, drawings: list[int], invalid: dict) -> None:
+    response = client.post(f"/api/projects/{PROJECT}/submissions", json=body(drawings) | invalid)
+    assert response.status_code == 422, response.text
+    assert count(conn, "submissions") == 0
+
+
+@pytest.mark.parametrize("field", ["submission_date", "status", "format", "channel", "drawing_ids"])
+def test_required_fields(client: TestClient, conn: psycopg.Connection, drawings: list[int], field: str) -> None:
+    data = body(drawings)
+    del data[field]
+    response = client.post(f"/api/projects/{PROJECT}/submissions", json=data)
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", field]
+    assert count(conn, "submissions") == 0
+
+
+def test_duplicate_and_foreign_drawings(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
+    add_project(conn, OTHER)
+    other = add_drawing(conn, OTHER, "CODE-9")
+    url = f"/api/projects/{PROJECT}/submissions"
+
+    assert client.post(url, json=body([drawings[0], drawings[0]])).status_code == 422
+    for response in (client.post(url, json=body([drawings[0], other])), preview(client, [drawings[0], other])):
+        assert response.status_code == 422
+        assert response.json() == {"detail": f"Drawings not in project {PROJECT}: id {other}."}
+    assert count(conn, "submissions") == 0
+
+
+def test_not_found(client: TestClient, drawings: list[int]) -> None:
+    for response in (
+        client.get("/api/projects/NOPE"),
+        client.get("/api/projects/NOPE/submissions"),
+        client.post("/api/projects/NOPE/submissions", json=body(drawings)),
+        preview(client, drawings, project_id="NOPE"),
+        client.get("/api/submissions/999"),
+    ):
+        assert response.status_code == 404, response.url
+        assert isinstance(response.json()["detail"], str)
+
+
+def test_projects(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
+    first = drawings[0]
+    add_project(conn, OTHER)
+    add_history(conn, PROJECT, 1, {first: "0"}, date="2026-06-01")
+    last = add_history(conn, PROJECT, 2, {first: "a"}, date="2026-03-01")
+
+    listed = client.get("/api/projects").json()
+    detail = client.get(f"/api/projects/{PROJECT}").json()
+
+    assert [p["project_id"] for p in listed] == [PROJECT, OTHER]
+    assert (listed[0]["drawing_count"], listed[0]["submission_count"]) == (3, 2)
+    assert listed[0]["last_submission"] == {
+        "submission_id": last,
+        "versand_nr": 2,
+        "submission_date": "2026-03-01",
+        "status": "P",
+    }
+    assert (listed[1]["drawing_count"], listed[1]["submission_count"], listed[1]["last_submission"]) == (0, 0, None)
+    assert {k: v for k, v in detail.items() if k != "drawings"} == listed[0]
+    assert [(d["drawing_code"], d["section"], d["current_index"], d["last_versand_nr"]) for d in detail["drawings"]] == [
+        ("CODE-9", "R(021)01.1", "a", 2),
+        ("CODE-2", "R(021)01.1", None, None),
+        ("CODE-3", "R(021)01.2", None, None),
+    ]
+
+
+def test_submission_lists(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
+    first, second, _ = drawings
+    add_project(conn, OTHER, "Dự án B")
+    other = add_drawing(conn, OTHER, "CODE-9")
+    add_history(conn, PROJECT, 1, {first: "0", second: "0"}, date="2026-03-06")
+    add_history(conn, PROJECT, 2, {first: "a"}, date="2026-01-15")
+    add_history(conn, OTHER, 1, {other: "0"}, date="2026-02-01")
+
+    def listed(url: str, **params: object) -> list[tuple]:
+        response = client.get(url, params=params)
+        assert response.status_code == 200, response.text
+        return [(s["project_id"], s["versand_nr"], s["drawing_count"]) for s in response.json()]
+
+    a1, a2, b1 = (PROJECT, 1, 2), (PROJECT, 2, 1), (OTHER, 1, 1)
+    assert listed("/api/submissions") == [a2, b1, a1]
+    assert listed("/api/submissions", **{"from": "2026-02-01", "to": "2026-03-06"}) == [b1, a1]
+    assert listed("/api/submissions", to="2026-02-01") == [a2, b1]
+    assert listed("/api/submissions", project_id=OTHER) == [b1]
+    assert listed("/api/submissions", project_id=[OTHER, PROJECT], **{"from": "2026-03-01"}) == [a1]
+    assert listed("/api/submissions", project_id="NOPE") == []
+    assert listed(f"/api/projects/{PROJECT}/submissions") == [a1, a2]
+    assert client.get("/api/submissions", params={"from": "2026-02-02", "to": "2026-02-01"}).status_code == 422
+    assert client.get("/api/submissions", params={"from": "hôm qua"}).status_code == 422
+
+
+@pytest.fixture
+def server(database: str) -> Iterator[str]:
+    """Uvicorn thật, để nhiều request chạy đồng thời như khi dùng app."""
+    server = uvicorn.Server(uvicorn.Config(app, port=0, lifespan="off", log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not server.started:
+        assert thread.is_alive() and time.monotonic() < deadline, "uvicorn không khởi động được"
+        time.sleep(0.01)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    yield f"http://127.0.0.1:{port}"
+    server.should_exit = True
+    thread.join(timeout=10)
+
+
+def post(url: str, data: dict) -> tuple[int, dict]:
+    request = urllib.request.Request(url, json.dumps(data).encode(), {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.status, json.load(response)
+    except urllib.error.HTTPError as error:
+        return error.code, json.load(error)
+
+
+def post_together(conn: psycopg.Connection, url: str, bodies: list[dict], waiting: int) -> list[tuple[int, dict]]:
+    """Giữ khoá dự án cho tới khi `waiting` request cùng đang chờ, rồi mới thả: chắc chắn chúng chạy chồng nhau."""
+    with ThreadPoolExecutor(len(bodies)) as pool:
+        with connect() as holder:
+            holder.execute("SELECT 1 FROM projects WHERE project_id = %s FOR UPDATE", (PROJECT,))
+            futures = [pool.submit(post, url, data) for data in bodies]
+            deadline = time.monotonic() + 30
+            while True:
+                blocked = conn.execute(
+                    "SELECT count(*) AS n FROM pg_stat_activity"
+                    " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                ).fetchone()["n"]
+                if blocked >= waiting:
+                    break
+                assert time.monotonic() < deadline, f"chỉ có {blocked}/{waiting} request đang chờ khoá"
+                time.sleep(0.02)
+        return [future.result() for future in futures]
+
+
+def test_concurrent_creates(conn: psycopg.Connection, drawings: list[int], server: str) -> None:
+    url = f"{server}/api/projects/{PROJECT}/submissions"
+
+    # Mỗi lần đều đánh dấu đã sửa: index phải tăng lần lượt, không trùng
+    requests = [body(drawings[:1], revised_ids=drawings[:1]) for _ in range(10)]
+    results = post_together(conn, url, requests, waiting=10)
+
+    assert [status for status, _ in results] == [201] * 10
+    sent = sorted((s["versand_nr"], s["drawings"][0]["revision_index"]) for _, s in results)
+    assert sent == list(zip(range(1, 11), "0abcdefghi"))
+
+
+def test_more_concurrent_creates_than_server_threads(
+    conn: psycopg.Connection, drawings: list[int], server: str
+) -> None:
+    """Endpoint đồng bộ chạy trên 40 thread; request giữ khoá không được kẹt vì các request đang chờ."""
+    url = f"{server}/api/projects/{PROJECT}/submissions"
+
+    results = post_together(conn, url, [body(drawings[:2]) for _ in range(27)] + [body(drawings[2:])] * 27, waiting=40)
+
+    assert [status for status, _ in results] == [201] * 54
+    assert sorted(s["versand_nr"] for _, s in results) == list(range(1, 55))
+
+
+def test_project_items_are_the_cells_of_its_sheet(
+    client: TestClient, conn: psycopg.Connection, drawings: list[int]
+) -> None:
+    first, second, _ = drawings
+    add_project(conn, OTHER)
+    add_history(conn, OTHER, 1, {add_drawing(conn, OTHER, "CODE-9"): "0"})
+    one = add_history(conn, PROJECT, 1, {first: "0"})
+    two = add_history(conn, PROJECT, 2, {first: "a", second: "0"})
+
+    response = client.get(f"/api/projects/{PROJECT}/submission-items")
+
+    assert response.json() == [
+        {"submission_id": one, "drawing_id": first, "revision_index": "0"},
+        {"submission_id": two, "drawing_id": first, "revision_index": "a"},
+        {"submission_id": two, "drawing_id": second, "revision_index": "0"},
+    ]
+    assert client.get("/api/projects/UNKNOWN/submission-items").status_code == 404
+
+
+def test_delete_latest_submission(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
+    first, second, _ = drawings
+    create(client, [first])
+    latest = create(client, [first, second], revised_ids=[first])
+
+    response = client.delete(f"/api/submissions/{latest['submission_id']}")
+
+    assert response.status_code == 204, response.text
+    assert count(conn, "submissions") == 1
+    assert count(conn, "submission_items") == 1
+    # Số được dùng lại, index quay về như trước lần bị xoá
+    again = create(client, [first, second], revised_ids=[first])
+    assert again["versand_nr"] == 2
+    assert indexes(again) == {"CODE-9": "a", "CODE-2": "0"}
+
+
+def test_only_the_latest_submission_can_be_deleted(
+    client: TestClient, conn: psycopg.Connection, drawings: list[int]
+) -> None:
+    first = drawings[0]
+    older = create(client, [first])
+    create(client, [first])
+    path = f"/api/submissions/{older['submission_id']}"
+
+    for response in (client.delete(path), client.delete(f"{path}/items/{first}")):
+        assert response.status_code == 409, response.text
+        assert "#2" in response.json()["detail"]
+    assert count(conn, "submission_items") == 2
+    assert client.delete("/api/submissions/999999").status_code == 404
+
+
+def test_delete_drawings_from_the_latest_submission(
+    client: TestClient, conn: psycopg.Connection, drawings: list[int]
+) -> None:
+    first, second, third = drawings
+    created = create(client, [first, second])
+    path = f"/api/submissions/{created['submission_id']}"
+
+    assert client.delete(f"{path}/items/{third}").status_code == 404
+    assert client.delete(f"{path}/items/{first}").status_code == 204
+    assert indexes(client.get(path).json()) == {"CODE-2": "0"}
+
+    # Gỡ bản vẽ cuối cùng thì lần gửi cũng mất
+    assert client.delete(f"{path}/items/{second}").status_code == 204
+    assert client.get(path).status_code == 404
+    assert count(conn, "submissions") == 0

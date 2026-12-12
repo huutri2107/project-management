@@ -1,0 +1,23 @@
+[project]
+name = "project-management"
+version = "0.1.0"
+description = "Backend quản lý nộp bản vẽ"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.0",
+    "openpyxl>=3.1.5",
+    "psycopg[binary]>=3.3.10",
+    "pydantic-settings>=2.16.4",
+    "python-multipart>=0.0.34",
+    "uvicorn>=0.56.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]

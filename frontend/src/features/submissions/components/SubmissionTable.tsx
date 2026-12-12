@@ -1,0 +1,90 @@
+import { CHANNEL, FORMAT } from '../../../shared/lib/codes'
+import { formatDate, monthName, toDay, weekdayShort } from '../../../shared/lib/dates'
+import { StatusBadge } from '../../../shared/components/StatusBadge'
+import { plural } from '../../../shared/lib/text'
+import type { Submission } from '../api/submissions'
+import { PdfButton } from './PdfButton'
+
+interface Props {
+  submissions: Submission[]
+  selectedId?: number
+  onOpen: (id: number) => void
+}
+
+/** Bảng lần gửi mới nhất trước, gom theo tháng; in được ngay từng dòng. */
+export function SubmissionTable({ submissions, selectedId, onOpen }: Props) {
+  const newestFirst = [...submissions].sort(
+    (a, b) => b.submission_date.localeCompare(a.submission_date) || b.versand_nr - a.versand_nr,
+  )
+  const months = [...Map.groupBy(newestFirst, (s) => s.submission_date.slice(0, 7))]
+
+  return (
+    <div className="table-panel panel">
+      <table className="table submissions-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Project</th>
+            <th>Versand Nr</th>
+            <th>Status</th>
+            <th>Format</th>
+            <th>Channel</th>
+            <th className="num">Drawings</th>
+            <th>
+              <span className="sr-only">Print PDF</span>
+            </th>
+          </tr>
+        </thead>
+        {months.map(([month, items]) => (
+          <tbody key={month}>
+            <tr className="group">
+              <th colSpan={8} scope="rowgroup">
+                {monthName(month)} · {plural(items.length, 'submission')}
+              </th>
+            </tr>
+            {items.map((submission) => {
+              const { submission_id, submission_date, format, channel } = submission
+              return (
+                <tr
+                  key={submission_id}
+                  className={submission_id === selectedId ? 'selected' : undefined}
+                  onClick={() => onOpen(submission_id)}
+                >
+                  <td className="nowrap">
+                    <span className="weekday">{weekdayShort(toDay(submission_date))}</span>
+                    {formatDate(submission_date)}
+                  </td>
+                  <td className="nowrap">{submission.project_id}</td>
+                  <td>
+                    {/* Đường vào bằng bàn phím của cả dòng */}
+                    <button type="button" className="row-open">
+                      #{submission.versand_nr}
+                    </button>
+                  </td>
+                  <td className="nowrap">
+                    <StatusBadge status={submission.status} withLabel />
+                  </td>
+                  <td className="nowrap">
+                    <b>{format}</b> {FORMAT[format].label}
+                  </td>
+                  <td className="nowrap">
+                    <b>{channel}</b> {CHANNEL[channel].label}
+                  </td>
+                  <td className="num">{submission.drawing_count}</td>
+                  <td className="num" onClick={(event) => event.stopPropagation()}>
+                    <PdfButton target={submission} />
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        ))}
+      </table>
+      {submissions.length === 0 && (
+        <p className="table-empty">
+          No submissions yet. Choose “New submission” or press <kbd>N</kbd>.
+        </p>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,13 @@
+# Image chỉ lấy những gì cần để chạy
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!app
+!migrations
+
+**/__pycache__
+**/.env
+**/*.xlsm
+**/*.xlsx
+**/*.pdf

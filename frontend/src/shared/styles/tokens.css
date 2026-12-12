@@ -1,0 +1,102 @@
+/* Biến dùng chung. Muốn đổi màu, chữ, khoảng cách thì sửa ở đây. */
+:root {
+  /* Chữ */
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, Inter,
+    Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'Cascadia Mono', ui-monospace, Consolas, 'SF Mono', Menlo, monospace;
+  --text-2xs: 0.6875rem; /* 11px */
+  --text-xs: 0.75rem; /* 12px */
+  --text-sm: 0.8125rem; /* 13px */
+  --text-md: 0.875rem; /* 14px, chữ mặc định */
+  --text-lg: 1rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem; /* số lớn */
+
+  /* Giao diện tối duy nhất: nền đen tuyền, thẻ xám than, thẻ nổi bật ngả xanh dương rất đậm.
+     Nhấn xanh dương của logo MACZT (#1576bb), màu phụ vàng và kem. */
+  --color-bg-page: #000000;
+  --color-bg: #191a19; /* mặt thẻ */
+  --color-bg-board: #0a0a0a; /* nền giữa các thẻ trong một bảng */
+  --color-bg-subtle: #222322;
+  --color-bg-hover: rgba(255, 255, 255, 0.06);
+  --color-bg-active: rgba(255, 255, 255, 0.11);
+  --color-bg-float: rgba(31, 32, 31, 0.97); /* menu, thẻ nổi, thông báo đè */
+  --color-bg-field: #0f100f; /* ô nhập, cột phụ */
+  --surface-card: linear-gradient(160deg, #1d1e1d, #161716);
+  /* Thẻ nổi bật (thanh bên, dự án): ngả xanh dương */
+  --surface-tint: linear-gradient(160deg, #13222f 0%, #0f1922 55%, #0c1218 100%);
+
+  /* Chữ và viền (chữ đạt tương phản WCAG AA trên mọi mặt nền ở trên) */
+  --color-text: #ffffff;
+  --color-text-muted: #b3b5b1;
+  --color-text-faint: #8d908b;
+  --color-border: rgba(255, 255, 255, 0.08);
+  --color-border-strong: rgba(255, 255, 255, 0.15);
+  --color-control-border: #626660;
+  --color-track: #3a3d39; /* rãnh, dấu phụ, ô chưa chọn */
+
+  /* Nhấn xanh của logo: nền đang chọn đúng màu logo với chữ trắng (đạt AA); nét và chữ nhấn
+     sáng hơn một bậc cho đọc được trên nền đen */
+  --color-on-accent: #ffffff;
+  --gradient-accent: linear-gradient(135deg, #1069a9, #1576bb);
+  --gradient-glow: linear-gradient(135deg, #1576bb 0%, #4591cd 60%, #7bb4dc 100%);
+  --color-accent: #4aa8e6;
+  --color-accent-hover: #93cdf3;
+  --color-accent-soft: rgba(30, 140, 215, 0.18);
+  --color-accent-line: rgba(74, 168, 230, 0.55);
+
+  /* Quầng sáng rất nhẹ khi rê chuột, focus, đang chọn */
+  --glow-soft: 0 0 14px rgba(30, 140, 215, 0.16);
+  --glow-accent: 0 0 20px rgba(30, 140, 215, 0.42);
+
+  /* Trạng thái chung: chữ / nền / viền */
+  --color-warning: #ffd04a;
+  --color-warning-soft: rgba(255, 204, 51, 0.11);
+  --color-warning-border: rgba(255, 204, 51, 0.36);
+  --color-danger: #ff8fa8;
+  --color-danger-soft: rgba(230, 17, 77, 0.17);
+  --color-danger-border: rgba(255, 80, 125, 0.45);
+
+  /* Status của lần gửi: V xanh dương, P vàng, F kem */
+  --status-v-text: #93cdf3;
+  --status-v-bg: rgba(30, 140, 215, 0.22);
+  --status-v-line: #4aa8e6;
+  --status-p-text: #ffd04a;
+  --status-p-bg: rgba(255, 204, 51, 0.16);
+  --status-p-line: #ffc933;
+  --status-f-text: #fff3cf;
+  --status-f-bg: rgba(255, 243, 207, 0.16);
+  --status-f-line: #fff0c2;
+
+  --color-overlay: rgba(0, 0, 0, 0.75);
+
+  /* Lưới timeline */
+  --color-grid: rgba(255, 255, 255, 0.05);
+  --color-grid-strong: rgba(255, 255, 255, 0.13);
+  --color-weekend: rgba(255, 255, 255, 0.022);
+
+  /* Khoảng cách (bội số 4px) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 14px 34px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 24px 60px rgba(0, 0, 0, 0.7);
+
+  --control-height: 2.25rem;
+  --control-height-sm: 1.875rem;
+  --sidebar-width: 13.75rem;
+  --page-width: 90rem;
+}

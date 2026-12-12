@@ -1,0 +1,32 @@
+services:
+  backend:
+    build: ./backend
+    # Luôn build trước khi chạy (có cache nên nhanh), để chỉ cần `docker compose up`
+    pull_policy: build
+    env_file: .env
+    # Dọn tiến trình con còn sót khi phải tắt LibreOffice (xuất PDF quá giờ)
+    init: true
+    volumes:
+      # File Excel gốc đã nạp
+      - app-data:/app/data
+    healthcheck:
+      # Chỉ kiểm tra backend đang chạy; trạng thái database hiện trên giao diện (GET /health)
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    pull_policy: build
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  app-data:
