@@ -14,7 +14,7 @@ from app.submissions.schemas import SubmissionCreate
 
 _SUBMISSIONS = """
 SELECT s.submission_id, s.project_id, p.project_name, s.versand_nr, s.submission_date,
-       s.status, s.format, s.channel,
+       s.duration_days, s.status, s.format, s.channel,
        (SELECT count(*) FROM submission_items i WHERE i.submission_id = s.submission_id) AS drawing_count
 FROM submissions s
 JOIN projects p USING (project_id)
@@ -102,6 +102,20 @@ def get_submission(conn: Connection, submission_id: int) -> dict[str, Any]:
         (submission_id,),
     ).fetchall()
     return submission | {"drawings": drawings}
+
+
+def update_submission_duration(
+    conn: Connection, submission_id: int, duration_days: int
+) -> dict[str, Any]:
+    updated = conn.execute(
+        "UPDATE submissions SET duration_days = %s WHERE submission_id = %s RETURNING submission_id",
+        (duration_days, submission_id),
+    ).fetchone()
+    if updated is None:
+        raise submission_not_found(submission_id)
+    return conn.execute(
+        f"{_SUBMISSIONS} WHERE s.submission_id = %s", (submission_id,)
+    ).fetchone()
 
 
 def _lock_project(conn: Connection, project_id: str) -> bool:

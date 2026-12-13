@@ -18,6 +18,7 @@ class Submission(BaseModel):
     project_name: str | None
     versand_nr: int
     submission_date: date
+    duration_days: int
     status: Status
     format: Format
     channel: Channel
@@ -63,6 +64,12 @@ class SubmissionCreate(BaseModel):
         if not set(self.revised_ids) <= set(self.drawing_ids):
             raise ValueError("revised_ids must be a subset of drawing_ids")
         return self
+
+
+class SubmissionDurationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    duration_days: Annotated[int, Field(ge=1, le=365)]
 
 
 class NextIndex(BaseModel):

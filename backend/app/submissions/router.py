@@ -13,6 +13,7 @@ from app.submissions.schemas import (
     Submission,
     SubmissionCreate,
     SubmissionDetail,
+    SubmissionDurationUpdate,
     SubmissionItem,
 )
 
@@ -36,6 +37,15 @@ def list_all_submissions(
 @router.get("/submissions/{submission_id}", response_model=SubmissionDetail)
 def get_submission(submission_id: Annotated[DbId, Path()], conn: DbConnection) -> dict[str, Any]:
     return service.get_submission(conn, submission_id)
+
+
+@router.patch("/submissions/{submission_id}/duration", response_model=Submission)
+def update_submission_duration(
+    submission_id: Annotated[DbId, Path()],
+    data: SubmissionDurationUpdate,
+    conn: DbConnection,
+) -> dict[str, Any]:
+    return service.update_submission_duration(conn, submission_id, data.duration_days)
 
 
 @router.delete("/submissions/{submission_id}", status_code=204)

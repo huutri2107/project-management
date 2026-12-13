@@ -13,7 +13,7 @@ COLUMNS = {
     "projects": {"project_id", "project_name", "start_date", "recipient"},
     "drawings": {"drawing_id", "project_id", "drawing_code", "drawing_name", "section"},
     "submissions": {
-        "submission_id", "project_id", "versand_nr", "submission_date", "status", "format", "channel",
+        "submission_id", "project_id", "versand_nr", "submission_date", "duration_days", "status", "format", "channel",
     },
     "submission_items": {"submission_id", "drawing_id", "revision_index"},
 }
@@ -74,7 +74,7 @@ def count(conn: psycopg.Connection, table: str) -> int:
 
 
 def test_empty_database(empty_database: str) -> None:
-    assert run_migrations() == ["001_schema.sql"]
+    assert run_migrations() == ["001_schema.sql", "002_submission_duration.sql"]
     assert run_migrations() == []
 
     with connect() as conn:
@@ -131,6 +131,19 @@ def test_invalid_submission_values(conn: psycopg.Connection, values: dict) -> No
 def test_required_submission_values(conn: psycopg.Connection, column: str) -> None:
     with pytest.raises(psycopg.errors.NotNullViolation):
         add_submission(conn, "A", 2, **{column: None})
+
+
+def test_submission_duration_defaults_to_one_day_and_is_bounded(conn: psycopg.Connection) -> None:
+    submission, _ = ids(conn, "A")
+    assert conn.execute(
+        "SELECT duration_days FROM submissions WHERE submission_id = %s", (submission,)
+    ).fetchone() == {"duration_days": 1}
+    for duration in (0, 366):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(
+                "UPDATE submissions SET duration_days = %s WHERE submission_id = %s",
+                (duration, submission),
+            )
 
 
 def test_revision_index(conn: psycopg.Connection) -> None:

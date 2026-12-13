@@ -4,7 +4,7 @@
 
 ## Mục tiêu
 
-Tạo, xem, sửa và xoá các lần gửi. App tự đánh số Versand Nr và tính index cho từng bản vẽ.
+Tạo, xem và xoá các lần gửi; cho phép cập nhật thời lượng hiển thị trên timeline. App tự đánh số Versand Nr và tính index cho từng bản vẽ.
 
 ## Quy tắc
 
@@ -24,12 +24,13 @@ Tạo, xem, sửa và xoá các lần gửi. App tự đánh số Versand Nr và
 - [ ] `GET /submissions?from=&to=&project_id=…`: các lần gửi của mọi dự án, cho timeline chung.
 - [ ] `GET /projects/{id}/submissions`: các lần gửi, có số bản vẽ trong mỗi lần.
 - [ ] `GET /submissions/{id}`: chi tiết, gồm danh sách bản vẽ và index.
+- [ ] `PATCH /submissions/{id}/duration`: cập nhật `duration_days` (1–365 ngày) cho thanh timeline.
 - [ ] `POST /projects/{id}/submissions`: tạo lần gửi; nhận `drawing_ids` và `revised_ids` (tập con của `drawing_ids`, mặc định rỗng); trả về Versand Nr và index đã tính.
 - [ ] `GET /projects/{id}/drawings/next-index?drawing_ids=…`: trả `current_index` và `next_index` (index nhận được nếu đánh dấu đã sửa; `null` khi đã hết chữ), để form hiện cả hai.
 
 ## Để sau
 
-Sửa, xoá, cập nhật (lần gửi, dự án, bản vẽ, nạp lại file): chủ dự án bảo làm sau. **Chưa làm trong task này.**
+Sửa thông tin nghiệp vụ của lần gửi, dự án, bản vẽ và nạp lại file: chủ dự án bảo làm sau. **Chưa làm trong task này.**
 
 ## Tiêu chí hoàn thành
 

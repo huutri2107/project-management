@@ -27,19 +27,20 @@ interface Props {
   onHover: (hover: HoverDay | undefined) => void
   onTip: (tip: Tip | undefined) => void
   onOpen: (id: number) => void
+  onResizeDuration: (id: number, durationDays: number) => Promise<void>
   onPickDay: (date: string, projectId: string) => void
 }
 
-/** Hàng của một dự án: thẻ tên dính bên trái, các mốc canh giữa theo chiều dọc trên lưới ngày. */
+/** Hàng của một dự án: tên dính bên trái, các thanh thời lượng xếp tầng trên lưới ngày. */
 export function TimelineRow(props: Props) {
   const { project, submissions, zoom, first, count, dayWidth, hover, onHover, onTip } = props
   const { cards, height, rowHeight } = useMemo(
     () => placeCards(submissions, first, dayWidth, zoom),
     [submissions, first, dayWidth, zoom],
   )
-  const { cardHeight, cardWidth } = ZOOMS[zoom]
-  const width = cardWidth(dayWidth)
-  const ghostLeft = hover ? (hover.day - first) * dayWidth + (dayWidth - width) / 2 : 0
+  const { cardHeight } = ZOOMS[zoom]
+  const width = Math.max(8, dayWidth - 4)
+  const ghostLeft = hover ? (hover.day - first) * dayWidth + 2 : 0
 
   /** Ô dưới con trỏ; undefined nếu đang ở trên một mốc. */
   function pointer(event: MouseEvent<HTMLDivElement>): HoverDay | undefined {
@@ -61,9 +62,6 @@ export function TimelineRow(props: Props) {
           </span>
           <strong title={project.project_id}>{project.project_id}</strong>
           <small title={project.project_name ?? undefined}>{project.project_name}</small>
-          <p>
-            <b>{submissions.length}</b> {submissions.length === 1 ? 'submission' : 'submissions'}
-          </p>
         </div>
       </div>
       <div
@@ -91,11 +89,12 @@ export function TimelineRow(props: Props) {
             <TimelineCard
               key={submission.submission_id}
               submission={submission}
-              zoom={zoom}
               style={{ left, top, width, height: cardHeight }}
               selected={submission.submission_id === props.selectedId}
               highlight={submission.submission_id === props.highlightId}
+              dayWidth={dayWidth}
               onOpen={props.onOpen}
+              onResizeDuration={props.onResizeDuration}
               onTip={onTip}
             />
           ))}

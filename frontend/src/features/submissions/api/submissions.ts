@@ -8,6 +8,7 @@ export interface Submission {
   project_name: string | null
   versand_nr: number
   submission_date: string
+  duration_days: number
   status: Status
   format: Format
   channel: Channel
@@ -72,6 +73,13 @@ export function listProjectItems(
 
 export function getSubmission(id: number, signal?: AbortSignal): Promise<SubmissionDetail> {
   return apiFetch<SubmissionDetail>(`/submissions/${id}`, { signal })
+}
+
+export function updateSubmissionDuration(id: number, durationDays: number): Promise<Submission> {
+  return apiFetch<Submission>(`/submissions/${id}/duration`, {
+    method: 'PATCH',
+    json: { duration_days: durationDays },
+  })
 }
 
 export function createSubmission(

@@ -11,21 +11,18 @@ interface ZoomConfig {
   days: number
   minDayWidth: number
   cardHeight: number
-  cardWidth: (dayWidth: number) => number
 }
 
 export const ZOOMS: Record<Zoom, ZoomConfig> = {
-  week: { label: 'Week', days: 7, minDayWidth: 132, cardHeight: 112, cardWidth: (day) => day - 10 },
-  // Mốc rộng gần hai ngày để đủ chỗ ghi số bản vẽ và ngày; tâm mốc vẫn nằm đúng cột ngày
-  month: { label: 'Month', days: 28, minDayWidth: 42, cardHeight: 90, cardWidth: (day) => day * 2 + 4 },
-  // Cột quá hẹp: mốc rộng hơn một ngày, nằm giữa ngày của nó
-  quarter: { label: 'Quarter', days: 92, minDayWidth: 11, cardHeight: 48, cardWidth: () => 34 },
+  week: { label: 'Week', days: 7, minDayWidth: 132, cardHeight: 34 },
+  month: { label: 'Month', days: 28, minDayWidth: 42, cardHeight: 34 },
+  quarter: { label: 'Quarter', days: 92, minDayWidth: 11, cardHeight: 24 },
 }
 
 const CARD_GAP = 6
 /** Lề trên và dưới của các mốc trong hàng */
 const ROW_PADDING = 14
-const ROW_MIN_HEIGHT = 152
+const ROW_MIN_HEIGHT = 76
 /** Hàng được giãn tới mức này để lấp khung khi có ít dự án */
 export const ROW_MAX_HEIGHT = 320
 
@@ -37,9 +34,9 @@ export interface Placed {
 }
 
 /**
- * Xếp các mốc của một dự án: mỗi mốc nằm giữa cột ngày của nó, ở tầng trên cùng còn trống,
- * nên các mốc không bao giờ đè lên nhau dù cùng ngày hay rộng hơn một ngày.
- * `height` là chiều cao của riêng các tầng mốc; `rowHeight` là chiều cao tối thiểu của hàng.
+ * Xếp các thanh của một dự án: mỗi thanh bắt đầu đúng ngày và chiếm số cột theo thời lượng,
+ * nên các thanh không bao giờ đè lên nhau dù cùng ngày hay dài nhiều ngày.
+ * `height` là chiều cao của riêng các tầng thanh; `rowHeight` là chiều cao tối thiểu của hàng.
  */
 export function placeCards(
   submissions: Submission[],
@@ -47,21 +44,21 @@ export function placeCards(
   dayWidth: number,
   zoom: Zoom,
 ): { cards: Placed[]; height: number; rowHeight: number } {
-  const { cardHeight, cardWidth } = ZOOMS[zoom]
-  const width = cardWidth(dayWidth)
+  const { cardHeight } = ZOOMS[zoom]
   const ends: number[] = []
   const sorted = [...submissions].sort(
     (a, b) => a.submission_date.localeCompare(b.submission_date) || a.versand_nr - b.versand_nr,
   )
   const cards = sorted.map((submission) => {
     const day = toDay(submission.submission_date) - firstDay
-    const left = day * dayWidth + (dayWidth - width) / 2
+    const left = day * dayWidth + 2
+    const width = Math.max(8, submission.duration_days * dayWidth - 4)
     let lane = ends.findIndex((end) => end <= left)
     if (lane === -1) lane = ends.length
     ends[lane] = left + width + 2
     return { submission, left, width, top: lane * (cardHeight + CARD_GAP) }
   })
-  // Luôn chừa thêm một tầng trống dưới cùng, để ô viền đứt có chỗ mà không xô các mốc khi rê chuột
+  // Luôn chừa thêm một tầng trống dưới cùng để thanh tạo mới không xô các thanh hiện có
   const height = (ends.length + 1) * (cardHeight + CARD_GAP) - CARD_GAP
   return { cards, height, rowHeight: Math.max(ROW_MIN_HEIGHT, height + 2 * ROW_PADDING) }
 }

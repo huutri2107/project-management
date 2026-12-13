@@ -28,11 +28,12 @@ interface Props {
   /** Đang tải, lỗi, chưa có dữ liệu: nằm đè lên lưới ngày */
   notice?: ReactNode
   onOpen: (id: number) => void
+  onResizeDuration: (id: number, durationDays: number) => Promise<void>
   /** Không truyền khi chưa thể tạo lần gửi (chưa có dự án) */
   onPickDay?: (date: string, projectId?: string) => void
 }
 
-/** Trục ngày nằm ngang, mỗi dự án một hàng, mỗi lần gửi một mốc đúng ngày của nó. */
+/** Trục ngày nằm ngang, mỗi dự án một hàng, mỗi lần gửi là một thanh bắt đầu đúng ngày. */
 export function Timeline(props: Props) {
   const { zoom, today, dates, projects, submissions, notice, onPickDay } = props
   const { first, count } = useMemo(() => dayRange(dates, today), [dates, today])
@@ -99,6 +100,7 @@ export function Timeline(props: Props) {
                   onHover={setHover}
                   onTip={setTip}
                   onOpen={props.onOpen}
+                  onResizeDuration={props.onResizeDuration}
                   onPickDay={(date, projectId) => onPickDay?.(date, projectId)}
                 />
               ))}

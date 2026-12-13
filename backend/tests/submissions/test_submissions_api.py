@@ -145,6 +145,7 @@ def test_create_returns_and_stores_the_submission(
         "project_name": "Dự án A",
         "versand_nr": 1,
         "submission_date": "2026-12-12",
+        "duration_days": 1,
         "status": "F",
         "format": "H",
         "channel": "P",
@@ -163,6 +164,38 @@ def test_create_returns_and_stores_the_submission(
         "SELECT DISTINCT d.project_id FROM submission_items i JOIN drawings d USING (drawing_id)"
     ).fetchall()
     assert stored == [{"project_id": PROJECT}]
+
+
+def test_update_submission_duration(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
+    created = create(client, drawings[:1])
+    url = f"/api/submissions/{created['submission_id']}/duration"
+
+    response = client.patch(url, json={"duration_days": 3})
+
+    assert response.status_code == 200, response.text
+    assert response.json()["duration_days"] == 3
+    assert client.get(f"/api/submissions/{created['submission_id']}").json()["duration_days"] == 3
+    assert conn.execute(
+        "SELECT duration_days FROM submissions WHERE submission_id = %s",
+        (created["submission_id"],),
+    ).fetchone() == {"duration_days": 3}
+
+
+@pytest.mark.parametrize("duration", [0, 366, 1.5])
+def test_update_submission_duration_validation(
+    client: TestClient, drawings: list[int], duration: int | float
+) -> None:
+    created = create(client, drawings[:1])
+    response = client.patch(
+        f"/api/submissions/{created['submission_id']}/duration",
+        json={"duration_days": duration},
+    )
+    assert response.status_code == 422
+
+
+def test_update_missing_submission_duration(client: TestClient, conn: psycopg.Connection) -> None:
+    response = client.patch("/api/submissions/999999/duration", json={"duration_days": 2})
+    assert response.status_code == 404
 
 
 def test_continues_imported_history(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:

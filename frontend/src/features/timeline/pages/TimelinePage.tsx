@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { useHotkey } from '../../../shared/hooks/useHotkey'
-import { todayIso } from '../../../shared/lib/dates'
+import { fromDay, todayIso, toDay } from '../../../shared/lib/dates'
 import { EmptyState } from '../../../shared/components/EmptyState'
 import { ErrorMessage } from '../../../shared/components/ErrorMessage'
 import { Icon } from '../../../shared/components/Icon'
 import { Loading } from '../../../shared/components/Loading'
 import { ProjectFilter } from '../../projects'
 import { useSubmissionWorkspace } from '../../submissions'
+import { updateSubmissionDuration } from '../../submissions/api/submissions'
 import { Timeline } from '../components/Timeline'
 import { TimelineToolbar } from '../components/TimelineToolbar'
 import type { TimelineHandle } from '../components/useTimelineScroll'
@@ -25,12 +26,20 @@ export function TimelinePage() {
     workspace
   // Lần gửi trên link lúc mở trang: timeline cuộn tới đó
   const [linkedId] = useState(selectedId)
+  const [durationError, setDurationError] = useState<string>()
   const timeline = useRef<TimelineHandle>(null)
   const today = todayIso()
   const ready = projects.length > 0
   useHotkey('t', () => timeline.current?.goTo(today))
 
-  const dates = useMemo(() => submissions.map((s) => s.submission_date), [submissions])
+  const dates = useMemo(
+    () =>
+      submissions.flatMap((s) => [
+        s.submission_date,
+        fromDay(toDay(s.submission_date) + s.duration_days - 1),
+      ]),
+    [submissions],
+  )
   // Mỗi dự án một hàng, theo mã dự án (thứ tự API trả về)
   const rows = useMemo(
     () => projects.filter((p) => filter.length === 0 || filter.includes(p.project_id)),
@@ -41,6 +50,18 @@ export function TimelinePage() {
   const createdShown =
     created !== undefined &&
     workspace.visible.some((s) => s.submission_id === created.submission_id)
+  async function resizeDuration(id: number, durationDays: number) {
+    setDurationError(undefined)
+    try {
+      await updateSubmissionDuration(id, durationDays)
+      setDurationError(undefined)
+      reload()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not save submission duration.'
+      setDurationError(message)
+      throw error
+    }
+  }
   useEffect(() => {
     if (createdShown) timeline.current?.goTo(created.submission_date, BESIDE_DRAWER)
   }, [createdShown, created])
@@ -84,6 +105,7 @@ export function TimelinePage() {
           )
         }
       />
+      {durationError && <ErrorMessage error={durationError} />}
       <Timeline
         ref={timeline}
         zoom={zoom}
@@ -97,6 +119,7 @@ export function TimelinePage() {
         highlightId={selectedId ? undefined : created?.submission_id}
         notice={notice}
         onOpen={workspace.select}
+        onResizeDuration={resizeDuration}
         onPickDay={ready ? workspace.create : undefined}
       />
       {workspace.panels}

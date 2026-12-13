@@ -22,7 +22,7 @@ Database chỉ lưu dữ liệu nghiệp vụ, không lưu toạ độ hay cách
 
 **`submissions`** (một lần gửi)
 - `submission_id` (PK), `project_id` (FK), `versand_nr` (1, 2, 3…)
-- `submission_date`, `status` (`V`/`P`/`F`), `format` (`H`/`S`), `channel` (`P`/`M`/`W`)
+- `submission_date`, `duration_days` (thời lượng trên timeline, mặc định 1 ngày), `status` (`V`/`P`/`F`), `format` (`H`/`S`), `channel` (`P`/`M`/`W`)
 - Ràng buộc duy nhất `(project_id, versand_nr)`; `CHECK` cho 3 cột mã
 
 **`submission_items`** (bản vẽ trong lần gửi)
@@ -30,7 +30,7 @@ Database chỉ lưu dữ liệu nghiệp vụ, không lưu toạ độ hay cách
 - Khoá chính `(submission_id, drawing_id)`
 - Database không ràng buộc bản vẽ và lần gửi cùng một dự án: **backend kiểm tra** (bản vẽ của dự án khác trả 422)
 
-Bản đã chạy: [001_schema.sql](../../backend/migrations/001_schema.sql), kèm index `submissions(submission_date)` cho timeline chung và bật RLS (không có policy) trên mọi bảng. Xoá lần gửi thì xoá luôn `submission_items`; không xoá được bản vẽ đã gửi, hay dự án còn bản vẽ/lần gửi.
+Bản đã chạy: [001_schema.sql](../../backend/migrations/001_schema.sql) và [002_submission_duration.sql](../../backend/migrations/002_submission_duration.sql), kèm index `submissions(submission_date)` cho timeline chung và bật RLS (không có policy) trên mọi bảng. Xoá lần gửi thì xoá luôn `submission_items`; không xoá được bản vẽ đã gửi, hay dự án còn bản vẽ/lần gửi.
 
 ## Việc cần làm
 

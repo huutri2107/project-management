@@ -6,7 +6,7 @@
 
 Màn hình timeline giống Notion cho từng dự án. Người dùng thấy các lần gửi theo ngày, tạo lần gửi mới và in PDF từ một lần gửi.
 
-> **Đã chốt:** một timeline chung cho **mọi dự án**, lọc được theo dự án. Mỗi lần gửi là một mốc trên một ngày. Một ngày có thể có nhiều lần gửi (cùng hoặc khác dự án), các mốc xếp chồng, không che nhau.
+> **Đã chốt:** một timeline chung cho **mọi dự án**, lọc được theo dự án. Mỗi lần gửi là một thanh bắt đầu ở ngày gửi, thời lượng mặc định 1 ngày và kéo được mép phải để đổi từ 1–365 ngày lịch. Các thanh cùng dự án tự xếp tầng, không che nhau.
 
 ## Đã chốt khi làm giao diện (thay các mục cũ bên dưới nếu khác)
 
@@ -27,7 +27,7 @@ Màn hình timeline giống Notion cho từng dự án. Người dùng thấy c�
 **Timeline chung (mọi dự án)**
 - [ ] Trục ngang là ngày, có chế độ xem tuần / tháng / quý, nút "Hôm nay", cuộn ngang.
 - [ ] Lọc theo một hoặc nhiều dự án.
-- [ ] Mỗi lần gửi là một mốc đặt đúng ngày gửi, hiện dự án, `#Versand Nr`, status (`V`/`P`/`F` có màu), số bản vẽ.
+- [ ] Mỗi lần gửi là một thanh bắt đầu đúng ngày gửi; độ dài biểu thị `duration_days`, kéo mép phải hoặc dùng phím mũi tên để đổi thời lượng. Thanh hiện `#Versand Nr`, status (`V`/`P`/`F` có màu); tooltip hiện thời lượng và số bản vẽ.
 - [ ] Bấm vào một ngày trống → mở form tạo lần gửi với ngày đó, chọn dự án trước rồi chọn bản vẽ.
 - [ ] Bấm vào một mốc → mở chi tiết lần gửi.
 
