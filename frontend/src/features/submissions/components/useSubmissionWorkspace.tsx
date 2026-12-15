@@ -85,8 +85,8 @@ export function useSubmissionWorkspace() {
       {selectedId && !creating && (
         <SubmissionDrawer
           key={selectedId}
+          projects={projects}
           id={selectedId}
-          submissions={submissions}
           onDeleted={handleDeleted}
           justCreated={selectedId === created?.submission_id}
           onClose={() => select(undefined)}

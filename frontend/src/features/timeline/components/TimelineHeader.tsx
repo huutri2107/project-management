@@ -1,4 +1,4 @@
-import { formatDate, fromDay, weekday, weekdayShort } from '../../../shared/lib/dates'
+import { formatDate, fromDay, isoWeekNumber, weekday, weekdayShort } from '../../../shared/lib/dates'
 import { monthSegments, type Zoom } from './layout'
 
 interface Props {
@@ -45,6 +45,20 @@ export function TimelineHeader(props: Props) {
     )
   }
 
+  const weeks = []
+  for (let offset = 0; offset < count; offset += 7) {
+    const weekStart = first + offset
+    weeks.push(
+      <div
+        key={offset}
+        className="tl-week"
+        style={{ left: offset * dayWidth, width: Math.min(7, count - offset) * dayWidth }}
+      >
+        W{isoWeekNumber(weekStart)}
+      </div>,
+    )
+  }
+
   return (
     <div className="tl-header">
       <div className="tl-label">Project</div>
@@ -59,6 +73,9 @@ export function TimelineHeader(props: Props) {
               <span>{month.label}</span>
             </div>
           ))}
+        </div>
+        <div className="tl-weeks" aria-label="ISO week numbers">
+          {weeks}
         </div>
         <div className="tl-days">{days}</div>
       </div>

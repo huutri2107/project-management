@@ -9,10 +9,23 @@ export interface Submission {
   versand_nr: number
   submission_date: string
   duration_days: number
+  subject: string
   status: Status
   format: Format
   channel: Channel
+  additional_cost: boolean
+  extra_charge_id: string | null
+  overtime: boolean
+  overtime_hours: number | null
+  team_id: number | null
+  team_name: string | null
+  has_collecting_hours: boolean
   drawing_count: number
+}
+
+export interface Team {
+  team_id: number
+  team_name: string
 }
 
 export interface SubmissionDetail extends Submission {
@@ -28,13 +41,27 @@ export interface SubmissionItem {
 
 export interface NewSubmission {
   submission_date: string
+  subject: string
   status: Status
   format: Format
   channel: Channel
+  index_mode: IndexMode
+  additional_cost: boolean
+  extra_charge_id: string | null
+  overtime: boolean
+  overtime_hours: number | null
+  team_id: number | null
   drawing_ids: number[]
   /** Trong số trên, các bản vẽ đã sửa: sang index kế tiếp */
   revised_ids: number[]
 }
+
+export type SubmissionUpdate = Pick<
+  NewSubmission,
+  'submission_date' | 'subject' | 'status' | 'additional_cost' | 'extra_charge_id' | 'overtime' | 'overtime_hours' | 'team_id'
+> & Pick<NewSubmission, 'index_mode' | 'drawing_ids' | 'revised_ids'>
+
+export type IndexMode = 'numeric' | 'alphabetic'
 
 export interface NextIndexPreview {
   project_id: string
@@ -52,6 +79,14 @@ export interface NextIndexPreview {
 /** Các lần gửi của mọi dự án, theo ngày. */
 export function listSubmissions(signal?: AbortSignal): Promise<Submission[]> {
   return apiFetch<Submission[]>('/submissions', { signal })
+}
+
+export function listTeams(signal?: AbortSignal): Promise<Team[]> {
+  return apiFetch<Team[]>('/teams', { signal })
+}
+
+export function createTeam(teamName: string): Promise<Team> {
+  return apiFetch<Team>('/teams', { method: 'POST', json: { team_name: teamName } })
 }
 
 /** Các lần gửi của một dự án, theo Versand Nr. */
@@ -75,11 +110,28 @@ export function getSubmission(id: number, signal?: AbortSignal): Promise<Submiss
   return apiFetch<SubmissionDetail>(`/submissions/${id}`, { signal })
 }
 
-export function updateSubmissionDuration(id: number, durationDays: number): Promise<Submission> {
+export type DurationAnchor = 'start' | 'end'
+
+export function updateSubmissionDuration(
+  id: number,
+  durationDays: number,
+  anchor: DurationAnchor = 'start',
+): Promise<Submission> {
   return apiFetch<Submission>(`/submissions/${id}/duration`, {
     method: 'PATCH',
-    json: { duration_days: durationDays },
+    json: { duration_days: durationDays, anchor },
   })
+}
+
+export function updateSubmissionDate(id: number, submissionDate: string): Promise<Submission> {
+  return apiFetch<Submission>(`/submissions/${id}/date`, {
+    method: 'PATCH',
+    json: { submission_date: submissionDate },
+  })
+}
+
+export function updateSubmission(id: number, data: SubmissionUpdate): Promise<SubmissionDetail> {
+  return apiFetch<SubmissionDetail>(`/submissions/${id}`, { method: 'PATCH', json: data })
 }
 
 export function createSubmission(
@@ -92,6 +144,10 @@ export function createSubmission(
   })
 }
 
+export function duplicateSubmission(id: number): Promise<SubmissionDetail> {
+  return apiFetch<SubmissionDetail>(`/submissions/${id}/duplicate`, { method: 'POST' })
+}
+
 // Danh sách id nằm trên URL nên chia nhỏ để không vượt giới hạn độ dài của máy chủ
 const IDS_PER_REQUEST = 100
 
@@ -99,7 +155,10 @@ const IDS_PER_REQUEST = 100
 export async function previewNextIndex(
   projectId: string,
   drawingIds: number[],
+  indexMode: IndexMode,
+  submissionDate: string,
   signal?: AbortSignal,
+  beforeSubmissionId?: number,
 ): Promise<NextIndexPreview> {
   const path = `/projects/${encodeURIComponent(projectId)}/drawings/next-index`
   const requests = []
@@ -108,7 +167,12 @@ export async function previewNextIndex(
       .slice(start, start + IDS_PER_REQUEST)
       .map((id) => `drawing_ids=${id}`)
       .join('&')
-    requests.push(apiFetch<NextIndexPreview>(`${path}?${query}`, { signal }))
+    requests.push(
+      apiFetch<NextIndexPreview>(
+        `${path}?${query}&index_mode=${indexMode}&submission_date=${encodeURIComponent(submissionDate)}${beforeSubmissionId ? `&before_submission_id=${beforeSubmissionId}` : ''}`,
+        { signal },
+      ),
+    )
   }
   const parts = await Promise.all(requests)
   return { ...parts[0]!, drawings: parts.flatMap((part) => part.drawings) }
@@ -134,3 +198,18 @@ export function pdfFileName({ project_id, versand_nr }: PdfTarget): string {
 export function downloadSubmissionPdf(target: PdfTarget): Promise<string> {
   return apiDownload(`/submissions/${target.submission_id}/pdf`, pdfFileName(target))
 }
+
+export function xlsxFileName({ project_id, versand_nr }: PdfTarget): string {
+  return `${project_id}_Versand${String(versand_nr).padStart(2, '0')}.xlsx`
+}
+
+export function downloadSubmissionXlsx(target: PdfTarget): Promise<string> {
+  return apiDownload(`/submissions/${target.submission_id}/xlsx`, xlsxFileName(target))
+}
+
+export async function uploadCollectingHours(submissionId: number, file: File): Promise<void> {
+  const form = new FormData()
+  form.append('file', file)
+  await apiFetch(`/submissions/${submissionId}/collecting-hours`, { method: 'POST', body: form })
+}
+

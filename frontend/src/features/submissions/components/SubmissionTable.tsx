@@ -1,18 +1,20 @@
-import { CHANNEL, FORMAT } from '../../../shared/lib/codes'
 import { formatDate, monthName, toDay, weekdayShort } from '../../../shared/lib/dates'
 import { StatusBadge } from '../../../shared/components/StatusBadge'
 import { plural } from '../../../shared/lib/text'
 import type { Submission } from '../api/submissions'
 import { PdfButton } from './PdfButton'
+import { CollectingHoursActions } from './CollectingHoursActions'
 
 interface Props {
   submissions: Submission[]
+  emptyMessage?: string
   selectedId?: number
   onOpen: (id: number) => void
+  onUploadComplete: () => void
 }
 
 /** Bảng lần gửi mới nhất trước, gom theo tháng; in được ngay từng dòng. */
-export function SubmissionTable({ submissions, selectedId, onOpen }: Props) {
+export function SubmissionTable({ submissions, selectedId, onOpen, onUploadComplete, emptyMessage }: Props) {
   const newestFirst = [...submissions].sort(
     (a, b) => b.submission_date.localeCompare(a.submission_date) || b.versand_nr - a.versand_nr,
   )
@@ -27,8 +29,8 @@ export function SubmissionTable({ submissions, selectedId, onOpen }: Props) {
             <th>Project</th>
             <th>Versand Nr</th>
             <th>Status</th>
-            <th>Format</th>
-            <th>Channel</th>
+            <th>ID Extra charges</th>
+            <th>Overtime</th>
             <th className="num">Drawings</th>
             <th>
               <span className="sr-only">Print PDF</span>
@@ -43,11 +45,16 @@ export function SubmissionTable({ submissions, selectedId, onOpen }: Props) {
               </th>
             </tr>
             {items.map((submission) => {
-              const { submission_id, submission_date, format, channel } = submission
+              const { submission_id, submission_date } = submission
               return (
                 <tr
                   key={submission_id}
-                  className={submission_id === selectedId ? 'selected' : undefined}
+                  className={[
+                    submission_id === selectedId && 'selected',
+                    submission.additional_cost && 'has-extra-charges',
+                  ]
+                    .filter(Boolean)
+                    .join(' ') || undefined}
                   onClick={() => onOpen(submission_id)}
                 >
                   <td className="nowrap">
@@ -62,14 +69,17 @@ export function SubmissionTable({ submissions, selectedId, onOpen }: Props) {
                     </button>
                   </td>
                   <td className="nowrap">
-                    <StatusBadge status={submission.status} withLabel />
+                    <StatusBadge status={submission.status} />
                   </td>
-                  <td className="nowrap">
-                    <b>{format}</b> {FORMAT[format].label}
+                  <td>
+                    {submission.additional_cost && (
+                      <div className="charge-actions" onClick={(event) => event.stopPropagation()}>
+                        <span className="charge-id">{submission.extra_charge_id || '--'}</span>
+                        <CollectingHoursActions submission={submission} onUploadComplete={onUploadComplete} />
+                      </div>
+                    )}
                   </td>
-                  <td className="nowrap">
-                    <b>{channel}</b> {CHANNEL[channel].label}
-                  </td>
+                  <td>{submission.overtime ? (submission.overtime_hours ? `${submission.overtime_hours} h` : '--') : ''}</td>
                   <td className="num">{submission.drawing_count}</td>
                   <td className="num" onClick={(event) => event.stopPropagation()}>
                     <PdfButton target={submission} />
@@ -82,7 +92,7 @@ export function SubmissionTable({ submissions, selectedId, onOpen }: Props) {
       </table>
       {submissions.length === 0 && (
         <p className="table-empty">
-          No submissions yet. Choose “New submission” or press <kbd>N</kbd>.
+          {emptyMessage ?? <>No submissions yet. Press <kbd>N</kbd> to create one.</>}
         </p>
       )}
     </div>

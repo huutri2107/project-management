@@ -1,11 +1,12 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 
 import {
   deleteSubmission,
-  deleteSubmissionItem,
   getSubmission,
-  type Submission,
+  updateSubmission,
+  type SubmissionUpdate,
 } from '../api/submissions'
+import type { Project } from '../../projects'
 import { useAsync } from '../../../shared/hooks/useAsync'
 import { formatDate, weekdayName } from '../../../shared/lib/dates'
 import { Drawer } from '../../../shared/components/Drawer'
@@ -16,81 +17,95 @@ import { plural } from '../../../shared/lib/text'
 import { ConfirmDelete } from './ConfirmDelete'
 import { PrintPanel } from './PrintPanel'
 import { SubmissionDetails } from './SubmissionDetails'
+import { SubmissionEditForm } from './SubmissionEditForm'
 
 interface Props {
+  projects: Project[]
   id: number
-  /** Các lần gửi đã tải, để biết lần này có phải mới nhất của dự án không */
-  submissions: Submission[]
-  /** Vừa tạo xong: báo đã lưu */
+  /** Vá»«a táº¡o xong: bÃ¡o Ä‘Ã£ lÆ°u */
   justCreated?: boolean
-  /** Đã xoá thứ gì đó; `gone` là cả lần gửi không còn */
+  /** ÄÃ£ xoÃ¡ thá»© gÃ¬ Ä‘Ã³; `gone` lÃ  cáº£ láº§n gá»­i khÃ´ng cÃ²n */
   onDeleted: (gone: boolean) => void
   onClose: () => void
 }
 
-/** Chi tiết một lần gửi: in PDF; lần mới nhất của dự án còn xoá được. */
-export function SubmissionDrawer({ id, submissions, justCreated, onDeleted, onClose }: Props) {
+/** Chi tiáº¿t submission; cÃ³ thá»ƒ chá»‰nh sá»­a hoáº·c xÃ³a má»i láº§n gá»­i. */
+export function SubmissionDrawer({ projects, id, justCreated, onDeleted, onClose }: Props) {
   const { data, error, reload } = useAsync((signal) => getSubmission(id, signal), [id])
   const [deleting, setDeleting] = useState(false)
-
-  const latestNr = Math.max(
-    0,
-    ...submissions.filter((s) => s.project_id === data?.project_id).map((s) => s.versand_nr),
-  )
-  // `>=`: lần vừa tạo có thể chưa kịp vào danh sách
-  const isLatest = data !== undefined && latestNr > 0 && data.versand_nr >= latestNr
+  const [editing, setEditing] = useState(false)
+  const [editSaving, setEditSaving] = useState(false)
+  const [editCanSave, setEditCanSave] = useState(false)
 
   async function removeSubmission() {
     await deleteSubmission(id)
     onDeleted(true)
   }
 
-  async function removeDrawing(drawingId: number) {
-    const last = data!.drawings.length === 1
-    await deleteSubmissionItem(id, drawingId)
-    if (!last) reload()
-    onDeleted(last)
+  async function saveChanges(changes: SubmissionUpdate) {
+    await updateSubmission(id, changes)
+    setEditing(false)
+    reload()
+    onDeleted(false)
   }
 
   const footer =
     data &&
-    (isLatest ? (
-      deleting ? (
+    (editing ? undefined : deleting ? (
         <ConfirmDelete
-          question={`Delete submission #${data.versand_nr} (${plural(data.drawings.length, 'drawing')})? Index and status go back to how they were before it. This cannot be undone.`}
+          question={`Delete submission #${data.versand_nr} (${plural(data.drawings.length, 'drawing')})? Later submissions will be renumbered. This cannot be undone.`}
           action="Delete submission"
           onConfirm={removeSubmission}
           onCancel={() => setDeleting(false)}
         />
       ) : (
-        <button type="button" className="danger" onClick={() => setDeleting(true)}>
-          <Icon name="trash" />
-          Delete submission
-        </button>
+        <div className="actions">
+          <button type="button" onClick={() => setEditing(true)}>
+            Edit submission
+          </button>
+          <button type="button" className="danger" onClick={() => setDeleting(true)}>
+            <Icon name="trash" />
+            Delete submission
+          </button>
+        </div>
       )
-    ) : (
-      latestNr > 0 && (
-        <p className="delete-note">Only #{latestNr}, the latest submission, can be deleted.</p>
-      )
-    ))
+    )
 
   return (
     <Drawer
+      wide={editing}
       onClose={onClose}
       eyebrow={
-        data && (
+        !editing && data && (
           <>
             {data.project_id}
             {data.project_name && ` · ${data.project_name}`}
           </>
         )
       }
+      centerLabel={
+        editing && data && `${data.project_id}${data.project_name ? ` · ${data.project_name}` : ''}`
+      }
       title={data ? `Submission #${data.versand_nr}` : 'Submission'}
       subtitle={data && `${weekdayName(data.submission_date)}, ${formatDate(data.submission_date)}`}
-      footer={footer}
+      footer={editing ? (
+        <div className="actions">
+          <button type="button" disabled={editSaving} onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form="submission-edit-form"
+            className="primary"
+            disabled={!editCanSave || editSaving}
+          >
+            {editSaving ? 'Savingâ€¦' : 'Save changes'}
+          </button>
+        </div>
+      ) : footer}
     >
       {error && <ErrorMessage error={error} onRetry={reload} />}
-      {!data && !error && <Skeleton label="Loading submission…" />}
+      {!data && !error && <Skeleton label="Loading submissionâ€¦" />}
       {data && (
         <>
           {justCreated && (
@@ -99,9 +114,20 @@ export function SubmissionDrawer({ id, submissions, justCreated, onDeleted, onCl
               <span>Submission saved. You can print the PDF now.</span>
             </div>
           )}
-          {/* Đổi số bản vẽ thì bỏ thông báo "đã tải" của bản PDF cũ */}
-          <PrintPanel key={data.drawings.length} target={data} />
-          <SubmissionDetails submission={data} onRemove={isLatest ? removeDrawing : undefined} />
+          {editing ? (
+            <SubmissionEditForm
+              projects={projects}
+              submission={data}
+              onSavingChange={setEditSaving}
+              onCanSaveChange={setEditCanSave}
+              onSave={saveChanges}
+            />
+          ) : (
+            <>
+              <PrintPanel key={data.drawings.length} target={data} />
+              <SubmissionDetails submission={data} />
+            </>
+          )}
         </>
       )}
     </Drawer>

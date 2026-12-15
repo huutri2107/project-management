@@ -41,7 +41,7 @@ export function SelectionSummary(props: Props) {
         </button>
       </header>
       <p className="selection-counts">
-        <b>{revised.size} revised</b> · {firstTime} first time ·{' '}
+        <b>{revised.size} index increases</b> · {firstTime} first time ·{' '}
         {chosen.length - revised.size - firstTime} unchanged
       </p>
       <ul>

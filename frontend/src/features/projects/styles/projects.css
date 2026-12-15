@@ -8,6 +8,50 @@
   list-style: none;
 }
 
+.project-dashboard-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.project-dashboard-metric {
+  display: flex;
+  min-height: 5.25rem;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-subtle);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.project-dashboard-metric[href]:hover {
+  border-color: var(--color-accent-line);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+}
+
+.project-dashboard-metric span {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.project-dashboard-metric strong {
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+@media (max-width: 640px) {
+  .project-dashboard-metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
 .project-list > li {
   position: relative;
   display: flex;
@@ -115,6 +159,41 @@
   position: relative;
 }
 
+.project-monthly-export {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.project-monthly-export input[type='month'] {
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.project-export-error {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: 24rem;
+  padding: var(--space-2);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-danger);
+  font-size: var(--text-xs);
+  white-space: normal;
+}
+
 .project-list > li > .icon:last-child {
   color: var(--color-text-faint);
   transition: transform 0.15s var(--ease-out);
@@ -186,6 +265,20 @@
 
 .drawings-table td:nth-child(2) {
   width: 100%;
+}
+
+.drawings-table .drawing-actions {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.drawing-actions button + button {
+  margin-left: var(--space-1);
+}
+
+.drawing-editor-form {
+  display: grid;
+  gap: var(--space-4);
 }
 
 /* ---------- Xoá dự án: hộp thoại hai bước ---------- */

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { previewNextIndex } from '../api/submissions'
+import { previewNextIndex, type IndexMode } from '../api/submissions'
 
 /** drawing_id -> index nếu đánh dấu đã sửa; null: hết chữ; chưa có khoá: đang hỏi máy chủ */
 export type NextIndexMap = Map<number, string | null>
@@ -16,17 +16,30 @@ interface Result {
 const EMPTY: Result = { key: '', nextIndex: new Map() }
 
 /** Index kế tiếp của các bản vẽ đã chọn, hỏi lại máy chủ mỗi khi lựa chọn đổi. */
-export function useNextIndex(projectId: string, drawingIds: number[]) {
+export function useNextIndex(
+  projectId: string,
+  drawingIds: number[],
+  indexMode: IndexMode,
+  submissionDate: string,
+  beforeSubmissionId?: number,
+) {
   const [result, setResult] = useState<Result>(EMPTY)
   const [attempt, setAttempt] = useState(0)
   const ids = drawingIds.join(',')
-  const key = ids && `${projectId}:${ids}`
+  const key = ids && `${projectId}:${ids}:${indexMode}:${submissionDate}:${beforeSubmissionId ?? ''}`
 
   useEffect(() => {
     if (!key) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      previewNextIndex(projectId, ids.split(',').map(Number), controller.signal).then(
+      previewNextIndex(
+        projectId,
+        ids.split(',').map(Number),
+        indexMode,
+        submissionDate,
+        controller.signal,
+        beforeSubmissionId,
+      ).then(
         (preview) => {
           if (controller.signal.aborted) return
           setResult({

@@ -20,7 +20,7 @@ interface Props {
   onToggleOpen: () => void
   onToggle: (drawing: ProjectDrawing, range: boolean) => void
   onSelectAll: (drawings: ProjectDrawing[], checked: boolean) => void
-  onRevise: (ids: number[], revised: boolean) => void
+  onRevise: (ids: number[], revised: boolean, range?: boolean) => void
 }
 
 /** Một nhóm bản vẽ: chọn cả nhóm, thu gọn, và từng dòng bản vẽ. */
@@ -54,7 +54,7 @@ export function DrawingGroup(props: Props) {
           <span>
             {chosen > 0 ? `${chosen} of ${drawings.length} selected` : plural(drawings.length, 'drawing')}
           </span>
-          <span className="picker-column">Revised · Index</span>
+          <span className="picker-column">Increase · Index</span>
         </button>
       </header>
       {open && (
@@ -65,37 +65,47 @@ export function DrawingGroup(props: Props) {
             const revised = props.revised.has(id)
             return (
               <li key={id}>
-                <label
+                <div
                   className={`drawing-row${checked ? ' checked' : ''}${props.target === id ? ' target' : ''}`}
                 >
                   <input
+                    id={`drawing-${id}`}
                     type="checkbox"
                     data-row
+                    aria-label={`Select ${drawing.drawing_code}`}
                     checked={checked}
                     onChange={(event) =>
                       props.onToggle(drawing, (event.nativeEvent as MouseEvent).shiftKey)
                     }
                   />
-                  <DrawingCode code={drawing.drawing_code} mark={mark} />
-                  <span className="drawing-name">{mark(drawing.drawing_name ?? '')}</span>
+                  <label className="drawing-main" htmlFor={`drawing-${id}`}>
+                    <DrawingCode code={drawing.drawing_code} mark={mark} />
+                    <span className="drawing-name">{mark(drawing.drawing_name ?? '')}</span>
+                  </label>
                   <span className="index-preview">
                     {checked && drawing.current_index !== null && (
-                      <button
-                        type="button"
-                        className="revise small"
-                        aria-pressed={revised}
-                        aria-label={`Revised: ${drawing.drawing_code}`}
-                        disabled={!canRevise(drawing, nextIndex)}
-                        title={
-                          canRevise(drawing, nextIndex)
-                            ? 'The drawing was changed: send the next index'
-                            : 'No index left after z'
-                        }
-                        onClick={() => props.onRevise([id], !revised)}
-                      >
-                        {revised && <Icon name="check" />}
-                        Revised
-                      </button>
+                      <label className="revise-option" title="Increase this drawing's index">
+                        <input
+                          type="checkbox"
+                          className="revise"
+                          checked={revised}
+                          aria-label={`Increase index for ${drawing.drawing_code}`}
+                          disabled={!canRevise(drawing)}
+                          title={
+                            canRevise(drawing)
+                              ? 'Increase this drawing to the next index'
+                              : 'A first-time drawing already starts at index 0'
+                          }
+                          onChange={(event) =>
+                            props.onRevise(
+                              [id],
+                              event.target.checked,
+                              (event.nativeEvent as MouseEvent).shiftKey,
+                            )
+                          }
+                        />
+                        <span className="sr-only">Increase index</span>
+                      </label>
                     )}
                     <IndexChange
                       drawing={drawing}
@@ -104,7 +114,7 @@ export function DrawingGroup(props: Props) {
                       nextIndex={nextIndex}
                     />
                   </span>
-                </label>
+                </div>
               </li>
             )
           })}

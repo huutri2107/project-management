@@ -9,7 +9,19 @@ import { Icon } from '../../../shared/components/Icon'
 import { Loading } from '../../../shared/components/Loading'
 import { ProjectFilter } from '../../projects'
 import { useSubmissionWorkspace } from '../../submissions'
-import { updateSubmissionDuration } from '../../submissions/api/submissions'
+import {
+  EMPTY_SUBMISSION_FILTERS,
+  filterSubmissions,
+  SubmissionFilters,
+  type SubmissionFilterValues,
+} from '../../submissions/components/SubmissionFilters'
+import {
+  updateSubmissionDate,
+  updateSubmissionDuration,
+  duplicateSubmission,
+  deleteSubmission,
+  type DurationAnchor,
+} from '../../submissions/api/submissions'
 import { Timeline } from '../components/Timeline'
 import { TimelineToolbar } from '../components/TimelineToolbar'
 import type { TimelineHandle } from '../components/useTimelineScroll'
@@ -27,6 +39,7 @@ export function TimelinePage() {
   // Lần gửi trên link lúc mở trang: timeline cuộn tới đó
   const [linkedId] = useState(selectedId)
   const [durationError, setDurationError] = useState<string>()
+  const [submissionFilters, setSubmissionFilters] = useState<SubmissionFilterValues>(EMPTY_SUBMISSION_FILTERS)
   const timeline = useRef<TimelineHandle>(null)
   const today = todayIso()
   const ready = projects.length > 0
@@ -36,7 +49,7 @@ export function TimelinePage() {
     () =>
       submissions.flatMap((s) => [
         s.submission_date,
-        fromDay(toDay(s.submission_date) + s.duration_days - 1),
+        fromDay(toDay(s.submission_date) - s.duration_days + 1),
       ]),
     [submissions],
   )
@@ -45,21 +58,55 @@ export function TimelinePage() {
     () => projects.filter((p) => filter.length === 0 || filter.includes(p.project_id)),
     [projects, filter.join('\n')],
   )
+  const timelineSubmissions = useMemo(
+    () => filterSubmissions(workspace.visible, submissionFilters),
+    [workspace.visible, submissionFilters],
+  )
 
   // Khi mốc mới đã có trong dữ liệu thì cuộn tới nó
   const createdShown =
     created !== undefined &&
     workspace.visible.some((s) => s.submission_id === created.submission_id)
-  async function resizeDuration(id: number, durationDays: number) {
+  async function resizeDuration(id: number, durationDays: number, anchor: DurationAnchor) {
     setDurationError(undefined)
     try {
-      await updateSubmissionDuration(id, durationDays)
+      await updateSubmissionDuration(id, durationDays, anchor)
       setDurationError(undefined)
       reload()
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not save submission duration.'
       setDurationError(message)
       throw error
+    }
+  }
+  async function moveSubmissionDate(id: number, submissionDate: string) {
+    setDurationError(undefined)
+    try {
+      await updateSubmissionDate(id, submissionDate)
+      reload()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not move submission.'
+      setDurationError(message)
+      throw error
+    }
+  }
+  async function duplicateTimelineSubmission(id: number) {
+    setDurationError(undefined)
+    try {
+      await duplicateSubmission(id)
+      reload()
+    } catch (error) {
+      setDurationError(error instanceof Error ? error.message : 'Could not duplicate submission.')
+    }
+  }
+  async function deleteTimelineSubmission(id: number) {
+    setDurationError(undefined)
+    try {
+      await deleteSubmission(id)
+      if (selectedId === id) workspace.select(undefined)
+      reload()
+    } catch (error) {
+      setDurationError(error instanceof Error ? error.message : 'Could not delete submission.')
     }
   }
   useEffect(() => {
@@ -94,7 +141,6 @@ export function TimelinePage() {
         onZoom={setZoom}
         timeline={timeline}
         today={today}
-        onCreate={ready ? () => workspace.create() : undefined}
         filter={
           ready && (
             <ProjectFilter
@@ -105,6 +151,13 @@ export function TimelinePage() {
           )
         }
       />
+      {ready && (
+        <SubmissionFilters
+          filters={submissionFilters}
+          onChange={setSubmissionFilters}
+          className="timeline-submission-filters"
+        />
+      )}
       {durationError && <ErrorMessage error={durationError} />}
       <Timeline
         ref={timeline}
@@ -112,7 +165,7 @@ export function TimelinePage() {
         today={today}
         dates={dates}
         projects={rows}
-        submissions={workspace.visible}
+        submissions={timelineSubmissions}
         initialDate={submissions.find((s) => s.submission_id === linkedId)?.submission_date}
         selectedId={selectedId}
         // Nháy mốc mới khi ngăn kéo đã đóng, lúc người dùng nhìn thấy được
@@ -120,6 +173,9 @@ export function TimelinePage() {
         notice={notice}
         onOpen={workspace.select}
         onResizeDuration={resizeDuration}
+        onMoveDate={moveSubmissionDate}
+        onDuplicate={duplicateTimelineSubmission}
+        onDelete={deleteTimelineSubmission}
         onPickDay={ready ? workspace.create : undefined}
       />
       {workspace.panels}

@@ -13,3 +13,4 @@ export { useProjectFilter, writeProjectFilter } from './components/projectFilter
 export { Welcome } from './components/Welcome'
 export { DrawingsPage } from './pages/DrawingsPage'
 export { ProjectsPage } from './pages/ProjectsPage'
+export { MonthlyPlanlisteExport } from './components/MonthlyPlanlisteExport'

@@ -1,9 +1,9 @@
 """Kiểu dữ liệu vào/ra của API dự án và nạp file."""
 
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # Status của lần gửi (dòng 15 trong file Planliste)
 Status = Literal["V", "P", "F"]
@@ -32,6 +32,36 @@ class Drawing(BaseModel):
     drawing_code: str
     drawing_name: str | None
     section: str | None
+
+
+class DrawingFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    drawing_code: Annotated[str, Field(min_length=1, max_length=200)]
+    drawing_name: Annotated[str | None, Field(max_length=500)] = None
+    section: Annotated[str | None, Field(max_length=200)] = None
+
+    @field_validator("drawing_code")
+    @classmethod
+    def trim_drawing_code(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Drawing code must not be blank")
+        return value
+
+    @field_validator("drawing_name", "section")
+    @classmethod
+    def trim_optional_fields(cls, value: str | None) -> str | None:
+        value = value.strip() if value is not None else None
+        return value or None
+
+
+class DrawingCreate(DrawingFields):
+    pass
+
+
+class DrawingUpdate(DrawingFields):
+    pass
 
 
 class ProjectDrawing(Drawing):

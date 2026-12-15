@@ -19,88 +19,20 @@ button.pdf-button.error {
 }
 
 .print-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--color-accent-line);
-  border-radius: var(--radius-lg);
-  background: var(--surface-tint);
-  box-shadow: var(--glow-soft);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
 }
 
-.print-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.print-row strong {
-  font-size: var(--text-lg);
-}
-
-.print-row p {
-  color: var(--color-text-muted);
+.print-panel button {
+  width: 100%;
+  min-width: 0;
   font-size: var(--text-sm);
 }
 
-.print-row button {
-  min-width: 13rem;
-}
-
-.print-result {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
-}
-
-.print-result .icon {
-  margin-top: 1px;
-}
-
-.print-result.done {
-  color: var(--color-text);
-  animation: rise-in 0.2s var(--ease-out);
-}
-
-/* Thanh tiến trình không rõ phần trăm */
-.print-progress {
-  position: relative;
-  padding-top: var(--space-3);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-}
-
-.print-progress i {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--color-track);
-}
-
-.print-progress i::after {
-  content: '';
-  position: absolute;
-  inset: 0 60% 0 0;
-  border-radius: 2px;
-  background: var(--gradient-glow);
-  animation: progress 1.2s ease-in-out infinite;
-}
-
-@keyframes progress {
-  from {
-    transform: translateX(-100%);
-  }
-
-  to {
-    transform: translateX(250%);
+@media (max-width: 360px) {
+  .print-panel {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -110,6 +42,42 @@ button.pdf-button.error {
   grid-template-columns: 6.5rem minmax(0, 1fr);
   gap: var(--space-2) var(--space-3);
   margin: var(--space-5) 0;
+}
+
+.submission-subject {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-4) 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--color-bg-hover);
+}
+
+.submission-subject > span {
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.submission-subject > strong {
+  color: var(--color-text);
+  font-size: var(--text-xl);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.submission-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.submission-edit .actions {
+  justify-content: flex-end;
 }
 
 .properties dt {
@@ -268,6 +236,28 @@ button.pdf-button.error {
   gap: var(--space-4);
 }
 
+.team-control,
+.team-add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.team-control select,
+.team-add input {
+  flex: 1;
+  min-width: 0;
+}
+
+.team-control button,
+.team-add button {
+  flex: none;
+}
+
+.team-add {
+  margin-top: var(--space-2);
+}
+
 .form-hint {
   flex: 1;
   min-width: 12rem;
@@ -297,16 +287,16 @@ button.pdf-button.error {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  min-height: 5.25rem;
-  padding: var(--space-2) var(--space-1);
+  gap: 3px;
+  min-height: 3.35rem;
+  padding: 0.4rem 0.3rem;
   text-align: center;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+  border-radius: 9px;
   background: var(--color-bg-hover);
   color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  line-height: 1.2;
+  font-size: 0.7rem;
+  line-height: 1.15;
   cursor: pointer;
   transition:
     background-color 0.12s,
@@ -325,39 +315,54 @@ button.pdf-button.error {
   pointer-events: none;
 }
 
-.choices b {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-active);
-  color: var(--color-text);
-  font-weight: 750;
-}
-
-.choices .icon {
-  width: 1.125rem;
-  height: 1.125rem;
-}
-
 .choices small {
+  max-width: 100%;
   color: var(--color-text-faint);
-  font-size: var(--text-xs);
+  font-size: 0.625rem;
+  line-height: 1.15;
+}
+
+.choices label > span {
+  font-size: 0.8rem;
+}
+
+.choices-status label > span {
+  font-size: 1rem;
+  font-weight: 700;
 }
 
 .choices label:has(input:checked) {
   border-color: var(--color-accent);
-  background: var(--color-accent-soft);
-  box-shadow: var(--glow-soft);
+  background: rgba(30, 140, 215, 0.13);
+  box-shadow: inset 0 0 0 1px rgba(74, 168, 230, 0.16);
   color: var(--color-text);
   font-weight: 650;
 }
 
-.choices label:has(input:checked) b {
-  background: var(--gradient-accent);
-  color: var(--color-on-accent);
+.choices-status .status-choice small {
+  display: none;
+}
+
+.choices-label-only small {
+  display: none;
+}
+
+.choices-status .status-choice-v:has(input:checked) {
+  border-color: #248bd2;
+  background: rgba(36, 139, 210, 0.15);
+  box-shadow: inset 0 0 0 1px rgba(36, 139, 210, 0.18);
+}
+
+.choices-status .status-choice-p:has(input:checked) {
+  border-color: #c99a2e;
+  background: rgba(201, 154, 46, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(201, 154, 46, 0.17);
+}
+
+.choices-status .status-choice-f:has(input:checked) {
+  border-color: #3ca873;
+  background: rgba(60, 168, 115, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(60, 168, 115, 0.17);
 }
 
 .choices label:has(input:focus-visible) {
@@ -577,9 +582,9 @@ button.picker-section:active:not(:disabled) {
   transform: none;
 }
 
-label.drawing-row {
+div.drawing-row {
   display: grid;
-  grid-template-columns: 1rem 11.75rem minmax(0, 1fr) 11rem;
+  grid-template-columns: 1rem minmax(0, 1fr) 11rem;
   align-items: center;
   gap: var(--space-3);
   min-height: 2.375rem;
@@ -591,20 +596,29 @@ label.drawing-row {
   scroll-margin-block: 2.5rem;
 }
 
-label.drawing-row:hover {
+div.drawing-row:hover {
   background: var(--color-bg-subtle);
 }
 
-label.drawing-row.checked {
+div.drawing-row.checked {
   background: var(--color-accent-soft);
 }
 
-label.drawing-row:focus-within {
+div.drawing-row:focus-within {
   box-shadow: inset 0 0 0 2px var(--color-accent);
 }
 
-label.drawing-row.target {
+div.drawing-row.target {
   box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+label.drawing-main {
+  display: grid;
+  grid-template-columns: 11.75rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  cursor: pointer;
 }
 
 .drawing-row input:focus-visible {
@@ -631,25 +645,19 @@ label.drawing-row.target {
   white-space: nowrap;
 }
 
-/* "Đã sửa": bật thì bản vẽ sang index kế tiếp */
-button.revise {
-  min-height: 1.5rem;
+/* Checkbox tăng index của từng bản vẽ */
+label.revise-option {
+  display: flex;
+  align-items: center;
   margin-right: var(--space-1);
-  gap: var(--space-1);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
+  cursor: pointer;
 }
 
-button.revise[aria-pressed='true'],
-button.revise[aria-pressed='true']:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--gradient-accent) border-box;
-  color: var(--color-on-accent);
-}
-
-.revise .icon {
-  width: 0.75rem;
-  height: 0.75rem;
+input.revise {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--color-accent);
 }
 
 @media (max-width: 900px) {
@@ -681,18 +689,19 @@ button.revise[aria-pressed='true']:hover:not(:disabled) {
     height: 80vh;
   }
 
-  label.drawing-row {
+  div.drawing-row {
     grid-template-columns: 1rem minmax(0, 1fr) auto;
+  }
+
+  label.drawing-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
   }
 
   .picker-section .picker-column {
     width: auto;
   }
 
-  .drawing-name {
-    grid-row: 2;
-    grid-column: 2 / -1;
-  }
 }
 
 /* ---------- Bảng lần gửi ---------- */
@@ -702,6 +711,16 @@ button.revise[aria-pressed='true']:hover:not(:disabled) {
 
 .submissions-table tbody tr.selected td {
   background: var(--color-accent-soft);
+}
+
+.submissions-table tbody tr.has-extra-charges td,
+.submissions-table tbody tr.has-extra-charges.selected td {
+  background: rgba(242, 191, 208, 0.18);
+  box-shadow: inset 0 1px rgba(233, 155, 177, 0.16), inset 0 -1px rgba(233, 155, 177, 0.16);
+}
+
+.submissions-table tbody tr.has-extra-charges:hover td {
+  background: rgba(242, 191, 208, 0.24);
 }
 
 .submissions-table td b {
@@ -733,4 +752,103 @@ button.row-open {
 
 .submissions-table .pdf-button {
   min-width: 4.75rem;
+}
+
+.charge-actions {
+  display: grid;
+  grid-template-columns: 27rem 14.5rem;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.collecting-hours-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 0.35rem;
+  width: 14.5rem;
+}
+
+.charge-id {
+  overflow-wrap: anywhere;
+}
+
+.collecting-hours-button {
+  width: 100%;
+  min-height: 1.65rem;
+  padding-inline: 0.45rem;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.collecting-hours-button .icon {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+.collecting-hours-error {
+  grid-column: 1 / -1;
+  color: var(--color-danger);
+  font-size: var(--text-xs);
+  white-space: normal;
+}
+
+.overtime-hours {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.overtime-hours input {
+  width: 100%;
+}
+
+.extra-charge-id {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.extra-charge-id input {
+  width: 100%;
+}
+
+
+.submission-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) var(--space-1);
+}
+
+.submission-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.submission-filter input,
+.submission-filter select {
+  width: auto;
+  min-width: 7rem;
+  min-height: var(--control-height-sm);
+  padding: 0.2rem var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.submission-filter input[type='date'] {
+  min-width: 9rem;
+}
+
+.submission-filters > button {
+  margin-bottom: 1px;
 }

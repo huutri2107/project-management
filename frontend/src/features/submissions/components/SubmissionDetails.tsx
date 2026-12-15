@@ -1,45 +1,36 @@
-import { useState } from 'react'
-
-import type { SubmissionDetail } from '../api/submissions'
-import { CHANNEL, FORMAT, STATUS, type CodeMeaning } from '../../../shared/lib/codes'
+﻿import type { SubmissionDetail } from '../api/submissions'
 import { DrawingCode } from '../../../shared/components/DrawingCode'
-import { Icon } from '../../../shared/components/Icon'
 import { StatusBadge } from '../../../shared/components/StatusBadge'
 import { plural } from '../../../shared/lib/text'
-import { ConfirmDelete } from './ConfirmDelete'
 
 interface Props {
   submission: SubmissionDetail
-  /** Gỡ một bản vẽ; không truyền thì chỉ xem */
-  onRemove?: (drawingId: number) => Promise<void>
 }
 
-/** Thông tin lần gửi và các bản vẽ kèm index, nhóm theo section. */
-export function SubmissionDetails({ submission, onRemove }: Props) {
-  const { drawings, status, format, channel, versand_nr } = submission
-  /** Bản vẽ đang được hỏi lại trước khi gỡ */
-  const [removing, setRemoving] = useState<number>()
+export function SubmissionDetails({ submission }: Props) {
+  const { drawings, subject, status, additional_cost, extra_charge_id, overtime, overtime_hours, team_name } = submission
   return (
     <>
+      <section className="submission-subject" aria-label="Subject">
+        <span>Subject</span>
+        <strong>{subject || 'â€”'}</strong>
+      </section>
       <dl className="properties">
         <dt>Status</dt>
         <dd>
-          <StatusBadge status={status} withLabel />
-          <small>{STATUS[status].note}</small>
+          <StatusBadge status={status} />
         </dd>
-        <dt>Format</dt>
-        <dd>
-          <CodeValue code={format} meaning={FORMAT[format]} />
-        </dd>
-        <dt>Channel</dt>
-        <dd>
-          <CodeValue code={channel} meaning={CHANNEL[channel]} />
-        </dd>
+        <dt>Additional Cost</dt>
+        <dd>{additional_cost ? `Yes · ${extra_charge_id || '--'}` : 'No'}</dd>
+        <dt>Overtime</dt>
+        <dd>{overtime ? `Yes · ${overtime_hours ? `${overtime_hours} h` : '--'}` : 'No'}</dd>
+        <dt>Assigned team</dt>
+        <dd>{team_name || 'No team'}</dd>
       </dl>
 
       <div className="sent-heading">
         <h3>{plural(drawings.length, 'drawing')}</h3>
-        {drawings.length > 0 && <span>Index in this submission</span>}
+        {drawings.length > 0 && <span>Index</span>}
       </div>
       {drawings.length === 0 ? (
         <p className="muted">No drawings are recorded for this submission.</p>
@@ -59,33 +50,7 @@ export function SubmissionDetails({ submission, onRemove }: Props) {
                   <span className="sr-only">index </span>
                   {drawing.revision_index}
                 </span>
-                {onRemove && (
-                  <button
-                    type="button"
-                    className="ghost icon-button"
-                    aria-label={`Remove ${drawing.drawing_code}`}
-                    title="Remove from this submission"
-                    onClick={() => setRemoving(drawing.drawing_id)}
-                  >
-                    <Icon name="trash" />
-                  </button>
-                )}
               </div>
-              {onRemove && removing === drawing.drawing_id && (
-                <ConfirmDelete
-                  question={
-                    drawings.length === 1
-                      ? `This is the only drawing, so submission #${versand_nr} will be deleted too. This cannot be undone.`
-                      : `Remove this drawing from submission #${versand_nr}? This cannot be undone.`
-                  }
-                  action={drawings.length === 1 ? 'Delete submission' : 'Remove'}
-                  onConfirm={async () => {
-                    await onRemove(drawing.drawing_id)
-                    setRemoving(undefined)
-                  }}
-                  onCancel={() => setRemoving(undefined)}
-                />
-              )}
             </li>
           ))}
         </ul>
@@ -94,13 +59,3 @@ export function SubmissionDetails({ submission, onRemove }: Props) {
   )
 }
 
-/** "S  Soft copy  dwg+pdf" */
-function CodeValue({ code, meaning }: { code: string; meaning: CodeMeaning }) {
-  return (
-    <>
-      <b className="code-letter">{code}</b>
-      {meaning.label}
-      {meaning.note && <small>{meaning.note}</small>}
-    </>
-  )
-}

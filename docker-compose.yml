@@ -10,7 +10,7 @@ services:
       # File Excel gốc đã nạp
       - app-data:/app/data
     healthcheck:
-      # Chỉ kiểm tra backend đang chạy; trạng thái database hiện trên giao diện (GET /health)
+      # Chỉ kiểm  ra backend đang chạy; trạng thái database hiện trên giao diện (GET /health)
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3)"]
       interval: 5s
       timeout: 5s

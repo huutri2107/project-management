@@ -8,16 +8,31 @@ from fastapi import APIRouter, HTTPException, Path, Query
 from app.core.db import DbConnection, DbId
 from app.projects import drawings_with_current_index, require_project
 from app.submissions import service
+from app.submissions.revision import IndexMode
 from app.submissions.schemas import (
     NextIndexPreview,
     Submission,
     SubmissionCreate,
+    SubmissionDateUpdate,
     SubmissionDetail,
     SubmissionDurationUpdate,
     SubmissionItem,
+    SubmissionUpdate,
+    Team,
+    TeamCreate,
 )
 
 router = APIRouter(tags=["submissions"])
+
+
+@router.get("/teams", response_model=list[Team])
+def list_teams(conn: DbConnection) -> list[dict[str, Any]]:
+    return service.list_teams(conn)
+
+
+@router.post("/teams", response_model=Team, status_code=201)
+def create_team(data: TeamCreate, conn: DbConnection) -> dict[str, Any]:
+    return service.create_team(conn, data)
 
 
 @router.get("/submissions", response_model=list[Submission])
@@ -45,12 +60,35 @@ def update_submission_duration(
     data: SubmissionDurationUpdate,
     conn: DbConnection,
 ) -> dict[str, Any]:
-    return service.update_submission_duration(conn, submission_id, data.duration_days)
+    return service.update_submission_duration(
+        conn, submission_id, data.duration_days, data.anchor
+    )
+
+
+@router.patch("/submissions/{submission_id}/date", response_model=Submission)
+def update_submission_date(
+    submission_id: Annotated[DbId, Path()], data: SubmissionDateUpdate, conn: DbConnection
+) -> dict[str, Any]:
+    return service.update_submission_date(conn, submission_id, data.submission_date)
+
+
+@router.patch("/submissions/{submission_id}", response_model=SubmissionDetail)
+def update_submission(
+    submission_id: Annotated[DbId, Path()], data: SubmissionUpdate, conn: DbConnection
+) -> dict[str, Any]:
+    return service.update_submission(conn, submission_id, data)
 
 
 @router.delete("/submissions/{submission_id}", status_code=204)
 def delete_submission(submission_id: Annotated[DbId, Path()], conn: DbConnection) -> None:
     service.delete_submission(conn, submission_id)
+
+
+@router.post("/submissions/{submission_id}/duplicate", response_model=SubmissionDetail, status_code=201)
+def duplicate_submission(
+    submission_id: Annotated[DbId, Path()], conn: DbConnection
+) -> dict[str, Any]:
+    return service.duplicate_submission(conn, submission_id)
 
 
 @router.delete("/submissions/{submission_id}/items/{drawing_id}", status_code=204)
@@ -82,12 +120,38 @@ def preview_next_index(
     project_id: str,
     drawing_ids: Annotated[list[DbId], Query(min_length=1)],
     conn: DbConnection,
+    index_mode: IndexMode = "alphabetic",
+    submission_date: date | None = None,
+    before_submission_id: int | None = None,
 ) -> dict[str, Any]:
     """Index hiện tại và index kế tiếp (nếu đánh dấu đã sửa) của mỗi bản vẽ; không ghi gì."""
     require_project(conn, project_id)
-    drawings = drawings_with_current_index(conn, project_id, drawing_ids)
+    before_nr = None
+    if before_submission_id is not None:
+        boundary = conn.execute(
+            "SELECT submission_date, versand_nr FROM submissions"
+            " WHERE project_id = %s AND submission_id = %s",
+            (project_id, before_submission_id),
+        ).fetchone()
+        if boundary is None:
+            raise HTTPException(404, f"Submission {before_submission_id} was not found in this project.")
+        submission_date = boundary["submission_date"]
+        before_nr = boundary["versand_nr"]
+    drawings = drawings_with_current_index(
+        conn,
+        project_id,
+        drawing_ids,
+        before_date=submission_date,
+        before_submission_nr=before_nr,
+    )
     return {
         "project_id": project_id,
-        "next_versand_nr": service.next_versand_nr(conn, project_id),
-        "drawings": service.with_next_index(drawings),
+        "next_versand_nr": (
+            boundary["versand_nr"]
+            if before_submission_id is not None
+            else service.versand_nr_for_date(conn, project_id, submission_date)
+            if submission_date
+            else service.next_versand_nr(conn, project_id)
+        ),
+        "drawings": service.with_next_index(drawings, index_mode),
     }

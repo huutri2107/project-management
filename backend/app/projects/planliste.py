@@ -28,14 +28,15 @@ LAST_SEND_COLUMN = column_index_from_string("AU")
 
 # Mã nhóm như R(021)01.1: một từ liền, có chữ số. Dòng chữ khác không có mã là dòng bị bỏ qua.
 SECTION_PATTERN = re.compile(r"\S*\d\S*")
-REVISION_PATTERN = re.compile(r"0|[a-z]+")
+REVISION_PATTERN = re.compile(r"0|[1-9]\d*|[a-z]+")
 
-# Mã ở dòng 15 / 16 / 17
+# Mã ở dòng 15 / 16 / 17 và giá trị mặc định nếu ô bị để trống trong file
 SEND_CODES = (
     ("status", 15, "Status", ("V", "P", "F")),
     ("format", 16, "Format", ("H", "S")),
     ("channel", 17, "Ausgabe", ("P", "M", "W")),
 )
+SEND_DEFAULTS = {"status": "V", "format": "S", "channel": "M"}
 
 MAX_ERRORS_SHOWN = 20
 
@@ -108,7 +109,7 @@ def read_planliste(content: bytes) -> Planliste:
 
     drawings, skipped_rows = _read_drawings(sheet, formula_rows)
     _check_unique_codes(drawings, errors)
-    sends = _read_sends(sheet, drawings, errors)
+    sends = _read_sends(sheet, drawings, errors, warnings)
     _warn_ignored_cells(sheet, drawings, skipped_rows, warnings)
 
     if errors:
@@ -199,10 +200,13 @@ def _check_unique_codes(drawings: list[Drawing], errors: list[str]) -> None:
             errors.append(f"Drawing code {code} appears more than once, on rows {', '.join(map(str, rows))}.")
 
 
-def _read_sends(sheet: Worksheet, drawings: list[Drawing], errors: list[str]) -> list[Send]:
+def _read_sends(
+    sheet: Worksheet, drawings: list[Drawing], errors: list[str], warnings: list[str]
+) -> list[Send]:
     """Mỗi cột gửi có giá trị ở dòng 6 là một lần gửi, kể cả khi không có bản vẽ nào."""
     sends: list[Send] = []
     column_by_nr: dict[int, str] = {}
+    defaulted_columns: defaultdict[tuple[str, int, str], list[str]] = defaultdict(list)
 
     for column in range(FIRST_SEND_COLUMN, LAST_SEND_COLUMN + 1):
         letter = get_column_letter(column)
@@ -229,15 +233,17 @@ def _read_sends(sheet: Worksheet, drawings: list[Drawing], errors: list[str]) ->
         codes: dict[str, str] = {}
         for field, row, label, allowed in SEND_CODES:
             value = _text(sheet.cell(row, column))
-            if value in allowed:
+            if value is None:
+                codes[field] = SEND_DEFAULTS[field]
+                defaulted_columns[(field, row, label)].append(letter)
+            elif value in allowed:
                 codes[field] = value
             else:
-                current = "it is empty" if value is None else f"found {value!r}"
-                errors.append(f"Cell {letter}{row} ({label}) must be {'/'.join(allowed)}, {current}.")
+                errors.append(f"Cell {letter}{row} ({label}) must be {'/'.join(allowed)}, found {value!r}.")
 
         items: list[Item] = []
         for drawing in drawings:
-            revision_index = _text(sheet.cell(drawing.excel_row, column))
+            revision_index = _revision_index(sheet.cell(drawing.excel_row, column))
             if revision_index is None:
                 continue
             if REVISION_PATTERN.fullmatch(revision_index):
@@ -250,6 +256,13 @@ def _read_sends(sheet: Worksheet, drawings: list[Drawing], errors: list[str]) ->
 
         if len(errors) == error_count:
             sends.append(Send(versand_nr, submission_date, items=items, **codes))
+
+    for (field, row, label), cols in defaulted_columns.items():
+        listed = ", ".join(cols[:10])
+        more = f" and {len(cols) - 10} more" if len(cols) > 10 else ""
+        warnings.append(
+            f"Empty {label} (row {row}) in column(s) {listed}{more}: defaulted to {SEND_DEFAULTS[field]!r}."
+        )
 
     return sorted(sends, key=lambda send: send.versand_nr)
 
@@ -284,6 +297,14 @@ def _text(cell) -> str | None:
     if isinstance(value, datetime):
         value = value.date()
     return str(value).strip() or None
+
+
+def _revision_index(cell) -> str | None:
+    """Chuẩn hoá index số viết có số 0 ở đầu (ví dụ `'00'` -> `'0'`, `'02'` -> `'2'`)."""
+    value = _text(cell)
+    if value is not None and re.fullmatch(r"[0-9]+", value):
+        return str(int(value))
+    return value
 
 
 def _displayed_text(cell) -> str | None:

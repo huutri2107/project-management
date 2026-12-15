@@ -1,4 +1,4 @@
-/* Khung app: sidebar bên trái, nội dung bên phải. */
+﻿/* Khung app: sidebar bÃªn trÃ¡i, ná»™i dung bÃªn pháº£i. */
 .app {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -18,8 +18,8 @@
   padding: var(--space-4) var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
-  /* Xám than ở trên, ngả xanh dương dần xuống đáy */
-  background: linear-gradient(180deg, #232422 0%, #141514 45%, #112334 100%);
+  /* XÃ¡m than á»Ÿ trÃªn, ngáº£ xanh dÆ°Æ¡ng dáº§n xuá»‘ng Ä‘Ã¡y */
+  background: linear-gradient(180deg, #ffffff 0%, #f4f8fc 55%, #eaf3fa 100%);
   box-shadow: var(--shadow-card);
 }
 
@@ -75,7 +75,7 @@
   font-weight: 650;
 }
 
-/* Trạng thái kết nối ở cuối sidebar */
+/* Tráº¡ng thÃ¡i káº¿t ná»‘i á»Ÿ cuá»‘i sidebar */
 .sidebar-footer {
   margin-top: auto;
   padding: 0 var(--space-2);
@@ -111,8 +111,8 @@
   padding: var(--space-6) var(--space-5) var(--space-7);
 }
 
-/* Trang thường được giới hạn bề rộng và canh giữa.
-   Trang cần hết bề ngang (timeline) bọc trong <div class="page-wide">. */
+/* Trang thÆ°á»ng Ä‘Æ°á»£c giá»›i háº¡n bá» rá»™ng vÃ  canh giá»¯a.
+   Trang cáº§n háº¿t bá» ngang (timeline) bá»c trong <div class="page-wide">. */
 .app-main > * {
   max-width: var(--page-width);
   margin-inline: auto;
@@ -122,7 +122,7 @@
   max-width: none;
 }
 
-/* Tiêu đề trang: <PageHeader> */
+/* TiÃªu Ä‘á» trang: <PageHeader> */
 .page-header {
   display: flex;
   flex-wrap: wrap;
@@ -137,7 +137,7 @@
   color: var(--color-text-muted);
 }
 
-/* Màn hình hẹp: sidebar thành thanh ngang ở trên */
+/* MÃ n hÃ¬nh háº¹p: sidebar thÃ nh thanh ngang á»Ÿ trÃªn */
 @media (max-width: 760px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
@@ -163,7 +163,7 @@
   }
 }
 
-/* Trang danh sách: tiêu đề, thanh lọc, rồi bảng chiếm hết chiều cao còn lại */
+/* Trang danh sÃ¡ch: tiÃªu Ä‘á», thanh lá»c, rá»“i báº£ng chiáº¿m háº¿t chiá»u cao cÃ²n láº¡i */
 .app-main > .list-page {
   display: flex;
   flex-direction: column;
@@ -207,3 +207,4 @@
     max-height: 70vh;
   }
 }
+

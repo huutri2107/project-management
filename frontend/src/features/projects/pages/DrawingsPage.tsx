@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
 
-import { listDrawings, listProjects } from '../api/projects'
+import { deleteDrawing, listDrawings, listProjects, type DrawingListItem } from '../api/projects'
 import { ErrorMessage } from '../../../shared/components/ErrorMessage'
 import { DrawingCode } from '../../../shared/components/DrawingCode'
 import { highlighter } from '../../../shared/components/highlight'
 import { Skeleton } from '../../../shared/components/Loading'
 import { PageHeader } from '../../../shared/components/PageHeader'
+import { Icon } from '../../../shared/components/Icon'
 import { SearchInput } from '../../../shared/components/SearchInput'
 import { useAsync } from '../../../shared/hooks/useAsync'
 import { useHotkey } from '../../../shared/hooks/useHotkey'
@@ -13,6 +14,7 @@ import { plural } from '../../../shared/lib/text'
 import { useProjectFilter } from '../components/projectFilterParams'
 import { ProjectFilter } from '../components/ProjectFilter'
 import { Welcome } from '../components/Welcome'
+import { DrawingEditorDialog } from '../components/DrawingEditorDialog'
 
 /** Mọi bản vẽ của các dự án, chỉ để tra cứu. */
 export function DrawingsPage() {
@@ -22,6 +24,9 @@ export function DrawingsPage() {
   const [projects, drawings] = data ?? [[], []]
   const { filter, setFilter } = useProjectFilter(projects)
   const [search, setSearch] = useState('')
+  const [editing, setEditing] = useState<DrawingListItem>()
+  const [adding, setAdding] = useState(false)
+  const [actionError, setActionError] = useState<Error>()
   const searchBox = useRef<HTMLInputElement>(null)
   useHotkey('/', () => searchBox.current?.focus())
   const terms = search.toLowerCase().split(/\s+/).filter(Boolean)
@@ -32,10 +37,30 @@ export function DrawingsPage() {
     return terms.every((term) => text.includes(term))
   })
 
+  async function removeDrawing(drawing: DrawingListItem) {
+    if (!window.confirm(`Delete drawing ${drawing.drawing_code}? This cannot be undone.`)) return
+    setActionError(undefined)
+    try {
+      await deleteDrawing(drawing.drawing_id)
+      reload()
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught : new Error('Could not delete drawing.'))
+    }
+  }
+
   return (
     <div className="page-wide list-page">
-      <PageHeader title="Drawings" description="Every drawing of every project, with its current index." />
+      <PageHeader
+        title="Drawings"
+        description="Every drawing of every project, with its current index."
+        actions={projects.length > 0 && (
+          <button type="button" className="primary" onClick={() => setAdding(true)}>
+            <Icon name="plus" /> Add drawing
+          </button>
+        )}
+      />
       {error && <ErrorMessage error={error} onRetry={reload} />}
+      {actionError && <ErrorMessage error={actionError} />}
       {!data && !error && <Skeleton label="Loading drawings…" rows={8} />}
       {data && projects.length === 0 && <Welcome />}
 
@@ -72,6 +97,7 @@ export function DrawingsPage() {
                   <th>Block</th>
                   <th>Current index</th>
                   <th>Last Versand Nr</th>
+                  <th aria-label="Drawing actions"></th>
                 </tr>
               </thead>
               <tbody>
@@ -97,6 +123,26 @@ export function DrawingsPage() {
                         `#${drawing.last_versand_nr}`
                       )}
                     </td>
+                    <td className="drawing-actions">
+                      <button
+                        type="button"
+                        className="ghost icon-button"
+                        aria-label={`Rename drawing ${drawing.drawing_code}`}
+                        title="Rename drawing"
+                        onClick={() => setEditing(drawing)}
+                      >
+                        <Icon name="pencil" />
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost icon-button danger"
+                        aria-label={`Delete drawing ${drawing.drawing_code}`}
+                        title="Delete drawing"
+                        onClick={() => void removeDrawing(drawing)}
+                      >
+                        <Icon name="trash" />
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -110,6 +156,22 @@ export function DrawingsPage() {
             )}
           </div>
         </>
+      )}
+      {(adding || editing) && (
+        <DrawingEditorDialog
+          projects={projects}
+          drawing={editing}
+          initialProjectId={filter.length === 1 ? filter[0] : undefined}
+          onClose={() => {
+            setAdding(false)
+            setEditing(undefined)
+          }}
+          onSaved={() => {
+            setAdding(false)
+            setEditing(undefined)
+            reload()
+          }}
+        />
       )}
     </div>
   )

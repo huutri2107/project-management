@@ -2,8 +2,8 @@ import type { ProjectDrawing } from '../../projects'
 import type { NextIndexMap } from './useNextIndex'
 
 /** Chỉ bản vẽ đã gửi mới đánh dấu "đã sửa" được, và phải còn chữ kế tiếp. */
-export function canRevise(drawing: ProjectDrawing, nextIndex: NextIndexMap): boolean {
-  return drawing.current_index !== null && nextIndex.get(drawing.drawing_id) !== null
+export function canRevise(drawing: ProjectDrawing): boolean {
+  return drawing.current_index !== null
 }
 
 interface Props {

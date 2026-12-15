@@ -27,7 +27,7 @@ Màn hình timeline giống Notion cho từng dự án. Người dùng thấy c�
 **Timeline chung (mọi dự án)**
 - [ ] Trục ngang là ngày, có chế độ xem tuần / tháng / quý, nút "Hôm nay", cuộn ngang.
 - [ ] Lọc theo một hoặc nhiều dự án.
-- [ ] Mỗi lần gửi là một thanh bắt đầu đúng ngày gửi; độ dài biểu thị `duration_days`, kéo mép phải hoặc dùng phím mũi tên để đổi thời lượng. Thanh hiện `#Versand Nr`, status (`V`/`P`/`F` có màu); tooltip hiện thời lượng và số bản vẽ.
+- [ ] Mỗi lần gửi là một thanh từ ngày bắt đầu đến ngày submit; `submission_date` là ngày cuối. Độ dài biểu thị `duration_days`; kéo mép phải hoặc dùng phím mũi tên để đổi thời lượng trong khi giữ nguyên ngày bắt đầu. Thanh hiện `#Versand Nr`, status (`V`/`P`/`F` có màu); tooltip hiện khoảng làm việc và ngày submit.
 - [ ] Bấm vào một ngày trống → mở form tạo lần gửi với ngày đó, chọn dự án trước rồi chọn bản vẽ.
 - [ ] Bấm vào một mốc → mở chi tiết lần gửi.
 

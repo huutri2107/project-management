@@ -12,7 +12,7 @@ Tạo, xem và xoá các lần gửi; cho phép cập nhật thời lượng hi�
 - **Index của bản vẽ trong lần gửi:**
   - Bản vẽ chưa gửi lần nào → `0` (kể cả khi bị đánh dấu đã sửa).
   - Đã gửi rồi → **giữ nguyên** index của lần gần nhất. Gửi lại không làm tăng index; trong file thật cùng một index được gửi nhiều lần.
-  - Chỉ bản vẽ người dùng đánh dấu **đã sửa** (`revised_ids`) mới sang chữ kế tiếp: `0` → `a`, `a` → `b`, `c` → `d`…
+  - Chỉ bản vẽ được tick tăng index (`revised_ids`) mới nhận index kế tiếp theo chế độ đã chọn: số (`0` → `1` → `2`…) hoặc chữ (`0` → `a` → `b`…).
   - Đã ở `z` thì không sửa tiếp được: tạo lần gửi có đánh dấu sửa bản vẽ đó trả 409; gửi lại không sửa vẫn được.
   - "Lần gần nhất" tính theo **thứ tự Versand Nr**, không theo ngày tạo bản ghi.
 - **Bắt buộc:** ngày gửi, status (`V`/`P`/`F`), format (`H`/`S`), channel (`P`/`M`/`W`), ít nhất 1 bản vẽ.
@@ -24,7 +24,7 @@ Tạo, xem và xoá các lần gửi; cho phép cập nhật thời lượng hi�
 - [ ] `GET /submissions?from=&to=&project_id=…`: các lần gửi của mọi dự án, cho timeline chung.
 - [ ] `GET /projects/{id}/submissions`: các lần gửi, có số bản vẽ trong mỗi lần.
 - [ ] `GET /submissions/{id}`: chi tiết, gồm danh sách bản vẽ và index.
-- [ ] `PATCH /submissions/{id}/duration`: cập nhật `duration_days` (1–365 ngày) cho thanh timeline.
+- [ ] `PATCH /submissions/{id}/duration`: cập nhật `duration_days` (1–365 ngày), giữ nguyên ngày bắt đầu làm việc và cập nhật `submission_date` theo ngày kết thúc mới.
 - [ ] `POST /projects/{id}/submissions`: tạo lần gửi; nhận `drawing_ids` và `revised_ids` (tập con của `drawing_ids`, mặc định rỗng); trả về Versand Nr và index đã tính.
 - [ ] `GET /projects/{id}/drawings/next-index?drawing_ids=…`: trả `current_index` và `next_index` (index nhận được nếu đánh dấu đã sửa; `null` khi đã hết chữ), để form hiện cả hai.
 

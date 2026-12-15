@@ -1,7 +1,8 @@
 import { useMemo, type MouseEvent } from 'react'
 
-import type { Project } from '../../projects'
+import { MonthlyPlanlisteExport, type Project } from '../../projects'
 import type { Submission } from '../../submissions'
+import type { DurationAnchor } from '../../submissions/api/submissions'
 import { formatDate, fromDay } from '../../../shared/lib/dates'
 import { Icon } from '../../../shared/components/Icon'
 import type { Tip } from './CardTooltip'
@@ -27,7 +28,10 @@ interface Props {
   onHover: (hover: HoverDay | undefined) => void
   onTip: (tip: Tip | undefined) => void
   onOpen: (id: number) => void
-  onResizeDuration: (id: number, durationDays: number) => Promise<void>
+  onResizeDuration: (id: number, durationDays: number, anchor: DurationAnchor) => Promise<void>
+  onMoveDate: (id: number, submissionDate: string) => Promise<void>
+  onDuplicate: (id: number) => Promise<void>
+  onDelete: (id: number) => Promise<void>
   onPickDay: (date: string, projectId: string) => void
 }
 
@@ -62,6 +66,7 @@ export function TimelineRow(props: Props) {
           </span>
           <strong title={project.project_id}>{project.project_id}</strong>
           <small title={project.project_name ?? undefined}>{project.project_name}</small>
+          <MonthlyPlanlisteExport projectId={project.project_id} />
         </div>
       </div>
       <div
@@ -95,6 +100,9 @@ export function TimelineRow(props: Props) {
               dayWidth={dayWidth}
               onOpen={props.onOpen}
               onResizeDuration={props.onResizeDuration}
+              onMoveDate={props.onMoveDate}
+              onDuplicate={props.onDuplicate}
+              onDelete={props.onDelete}
               onTip={onTip}
             />
           ))}

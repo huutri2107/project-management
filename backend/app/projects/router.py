@@ -5,17 +5,20 @@ POST /projects/import/preview: đọc file và trả về những gì sẽ đư�
 POST /projects/import/confirm: gửi lại đúng file đó để lưu vào database.
 """
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi import APIRouter, HTTPException, Path, Query, UploadFile
 
-from app.core.db import DbConnection
+from app.core.db import DbConnection, DbId
 from app.projects import service
 from app.projects.planliste import Planliste, PlanlisteError, read_planliste
 from app.projects.project_import import ProjectExists, check_new_project, delete_project, save_project
 from app.projects.schemas import (
+    Drawing as DrawingModel,
+    DrawingCreate,
     DrawingListItem,
     DrawingOut,
+    DrawingUpdate,
     ImportPreview,
     ImportSummary,
     Project,
@@ -34,8 +37,12 @@ def list_projects(conn: DbConnection) -> list[dict[str, Any]]:
 
 
 @router.get("/projects/{project_id}", response_model=ProjectDetail, tags=["projects"])
-def get_project(project_id: str, conn: DbConnection) -> dict[str, Any]:
-    return service.get_project(conn, project_id)
+def get_project(
+    project_id: str,
+    conn: DbConnection,
+    before_submission_id: int | None = Query(default=None, ge=1),
+) -> dict[str, Any]:
+    return service.get_project(conn, project_id, before_submission_id)
 
 
 @router.delete("/projects/{project_id}", status_code=204, tags=["projects"])
@@ -47,6 +54,23 @@ def remove_project(project_id: str, conn: DbConnection) -> None:
 def list_drawings(conn: DbConnection) -> list[dict[str, Any]]:
     """Bản vẽ của mọi dự án, kèm index hiện tại."""
     return service.drawings_with_current_index(conn, None)
+
+
+@router.post("/projects/{project_id}/drawings", response_model=DrawingModel, status_code=201, tags=["projects"])
+def create_drawing(project_id: str, data: DrawingCreate, conn: DbConnection) -> dict[str, Any]:
+    return service.create_drawing(conn, project_id, data)
+
+
+@router.patch("/drawings/{drawing_id}", response_model=DrawingModel, tags=["projects"])
+def update_drawing(
+    drawing_id: Annotated[DbId, Path()], data: DrawingUpdate, conn: DbConnection
+) -> dict[str, Any]:
+    return service.update_drawing(conn, drawing_id, data)
+
+
+@router.delete("/drawings/{drawing_id}", status_code=204, tags=["projects"])
+def delete_drawing(drawing_id: Annotated[DbId, Path()], conn: DbConnection) -> None:
+    service.delete_drawing(conn, drawing_id)
 
 
 def _read_upload(file: UploadFile) -> tuple[bytes, Planliste]:

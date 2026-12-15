@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     # Nơi lưu file Excel gốc (trong Docker là volume /app/data)
     data_dir: Path = BACKEND_DIR / "data"
     migrations_dir: Path = BACKEND_DIR / "migrations"
+    # Thư mục frontend đã build (chỉ đặt khi gộp chung 1 container như Render)
+    static_dir: Path | None = None
 
 
 @lru_cache

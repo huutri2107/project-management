@@ -12,8 +12,8 @@ export type Format = 'H' | 'S'
 export type Channel = 'P' | 'M' | 'W'
 
 export const STATUS: Record<Status, CodeMeaning> = {
-  V: { label: 'Preliminary', note: 'Vorabzug' },
-  P: { label: 'Review', note: 'Prüfung' },
+  V: { label: 'Draft', note: 'Vorabzug' },
+  P: { label: 'Revision', note: 'Prüfung' },
   F: { label: 'Approval', note: 'Freigabe' },
 }
 
@@ -28,7 +28,7 @@ export const CHANNEL: Record<Channel, CodeMeaning> = {
   W: { label: 'Website' },
 }
 
-/** 'V = Preliminary (Vorabzug)' */
+/** 'V = Draft (Vorabzug)' */
 export function describeCode(code: string, { label, note }: CodeMeaning): string {
   return `${code} = ${label}${note ? ` (${note})` : ''}`
 }

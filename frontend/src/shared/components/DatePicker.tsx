@@ -12,10 +12,11 @@ interface Props {
   /** 'YYYY-MM-DD' */
   value: string
   onChange: (value: string) => void
+  disabled?: boolean
 }
 
 /** Chọn ngày bằng lịch, tuần bắt đầu từ Thứ Hai như trên timeline. */
-export function DatePicker({ label, value, onChange }: Props) {
+export function DatePicker({ label, value, onChange, disabled = false }: Props) {
   const { open, setOpen, close, rootProps } = usePopover()
   /** Ngày đang trỏ tới; tháng của nó là tháng đang xem */
   const [cursor, setCursor] = useState(value)
@@ -56,6 +57,7 @@ export function DatePicker({ label, value, onChange }: Props) {
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-label={`${label}: ${formatDate(value)}`}
+          disabled={disabled}
           onClick={() => {
             setCursor(value)
             setOpen(!open)
@@ -75,6 +77,7 @@ export function DatePicker({ label, value, onChange }: Props) {
                 type="button"
                 className="ghost icon-button"
                 aria-label="Previous month"
+                disabled={disabled}
                 onClick={() => moveMonth(-1)}
               >
                 <Icon name="left" />
@@ -83,6 +86,7 @@ export function DatePicker({ label, value, onChange }: Props) {
                 type="button"
                 className="ghost icon-button"
                 aria-label="Next month"
+                disabled={disabled}
                 onClick={() => moveMonth(1)}
               >
                 <Icon name="right" />
@@ -109,6 +113,7 @@ export function DatePicker({ label, value, onChange }: Props) {
                     ]
                       .filter(Boolean)
                       .join(' ')}
+                    disabled={disabled}
                     aria-label={formatDate(date)}
                     aria-pressed={date === value}
                     onClick={() => pick(date)}
@@ -119,7 +124,7 @@ export function DatePicker({ label, value, onChange }: Props) {
               })}
             </div>
 
-            <button type="button" className="small calendar-today" onClick={() => pick(today)}>
+            <button type="button" className="small calendar-today" disabled={disabled} onClick={() => pick(today)}>
               Today
             </button>
           </div>

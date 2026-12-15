@@ -1,0 +1,24 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Gộp frontend + backend thành 1 Docker Web Service để chạy trên gói Free và giữ nguyên /api cùng origin.
+services:
+  - type: web
+    name: project-management
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+    # Tắt auto-deploy theo commit để GitHub Actions (.github/workflows/cd.yml) trigger sau khi CI pass
+    autoDeployTrigger: off
+    healthCheckPath: /health/live
+    envVars:
+      # Chuỗi Session Pooler từ Supabase (IPv4; ký tự đặc biệt trong mật khẩu cần URL-encode, ví dụ # -> %23, $ -> %24)
+      - key: DATABASE_URL
+        sync: false
+      - key: DATA_DIR
+        value: /app/data
+    # Lưu ý gói Free:
+    # - Service tự ngủ sau 15 phút không có truy cập; lần mở lại mất ~30-50s.
+    # - Không hỗ trợ Persistent Disk nên file Excel gốc trong /app/data sẽ mất khi redeploy/restart.
+    # - Nếu nâng cấp lên gói trả phí (starter trở lên), có thể thêm block `disk:` cho /app/data
+    #   (kèm entrypoint chown /app/data trước khi hạ xuống user app).

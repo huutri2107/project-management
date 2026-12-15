@@ -13,7 +13,8 @@ COLUMNS = {
     "projects": {"project_id", "project_name", "start_date", "recipient"},
     "drawings": {"drawing_id", "project_id", "drawing_code", "drawing_name", "section"},
     "submissions": {
-        "submission_id", "project_id", "versand_nr", "submission_date", "duration_days", "status", "format", "channel",
+        "submission_id", "project_id", "versand_nr", "submission_date", "duration_days", "status", "format",
+        "channel", "additional_cost", "overtime",
     },
     "submission_items": {"submission_id", "drawing_id", "revision_index"},
 }
@@ -74,7 +75,14 @@ def count(conn: psycopg.Connection, table: str) -> int:
 
 
 def test_empty_database(empty_database: str) -> None:
-    assert run_migrations() == ["001_schema.sql", "002_submission_duration.sql"]
+    assert run_migrations() == [
+        "001_schema.sql",
+        "002_submission_duration.sql",
+        "003_submission_date_end.sql",
+        "004_numeric_revision_index.sql",
+        "005_submission_charge_flags.sql",
+        "005_submission_charge_flags.sql",
+    ]
     assert run_migrations() == []
 
     with connect() as conn:
@@ -148,10 +156,14 @@ def test_submission_duration_defaults_to_one_day_and_is_bounded(conn: psycopg.Co
 
 def test_revision_index(conn: psycopg.Connection) -> None:
     submission, drawing = ids(conn, "A")
-    for bad in ("", "1", "0.0", "A", "a "):
+    for bad in ("", "0.0", "A", "a "):
         with pytest.raises(psycopg.errors.CheckViolation):
             add_item(conn, submission, drawing, bad)
     add_item(conn, submission, drawing, "d")
+    conn.execute(
+        "UPDATE submission_items SET revision_index = '1' WHERE submission_id = %s AND drawing_id = %s",
+        (submission, drawing),
+    )
 
 
 def test_delete_rules(conn: psycopg.Connection) -> None:

@@ -13,10 +13,15 @@ import subprocess
 import tempfile
 from collections import defaultdict
 from contextlib import suppress
+from datetime import date, timedelta
+from io import BytesIO
 from pathlib import Path
 from typing import Any
+from zipfile import ZipFile
 
 from fastapi import HTTPException
+from openpyxl import load_workbook
+from openpyxl.styles import PatternFill
 from openpyxl.utils import column_index_from_string
 
 from app.core.db import Connection
@@ -88,6 +93,135 @@ def export_submission_pdf(conn: Connection, submission_id: int) -> tuple[str, by
     return f"{project_id}_Versand{last_nr:02d}.pdf", _render(template, job)
 
 
+def export_submission_xlsx(conn: Connection, submission_id: int) -> tuple[str, bytes]:
+    """Return the original project workbook with submission data through this submission filled in."""
+    submission = conn.execute(
+        "SELECT project_id, versand_nr FROM submissions WHERE submission_id = %s", (submission_id,)
+    ).fetchone()
+    if submission is None:
+        raise submission_not_found(submission_id)
+    project_id, last_nr = submission["project_id"], submission["versand_nr"]
+
+    template = template_file(project_id)
+    if not template.is_file():
+        raise HTTPException(409, f"The original Excel file of project {project_id} was not found on the server.")
+
+    drawings = conn.execute(
+        "SELECT drawing_code FROM drawings WHERE project_id = %s ORDER BY drawing_id", (project_id,)
+    ).fetchall()
+    rows = _find_drawing_rows(template, [d["drawing_code"] for d in drawings])
+    sends = conn.execute(
+        "SELECT versand_nr, submission_date, status, format, channel FROM submissions"
+        " WHERE project_id = %s AND versand_nr <= %s ORDER BY versand_nr",
+        (project_id, last_nr),
+    ).fetchall()
+    items = conn.execute(
+        "SELECT s.versand_nr, s.status, d.drawing_code, i.revision_index"
+        " FROM submission_items i"
+        " JOIN submissions s ON s.submission_id = i.submission_id"
+        " JOIN drawings d ON d.drawing_id = i.drawing_id"
+        " WHERE s.project_id = %s AND s.versand_nr <= %s ORDER BY s.versand_nr",
+        (project_id, last_nr),
+    ).fetchall()
+
+    template_bytes = template.read_bytes()
+    with ZipFile(BytesIO(template_bytes)) as archive:
+        is_macro_enabled = "xl/vbaProject.bin" in archive.namelist()
+    workbook = load_workbook(BytesIO(template_bytes), keep_vba=is_macro_enabled)
+    sheet = workbook[SHEET_NAME]
+    for row, column, value in send_cells(sends, items, rows):
+        sheet.cell(row=row, column=column, value=value)
+    output = BytesIO()
+    workbook.save(output)
+    extension = "xlsm" if is_macro_enabled else "xlsx"
+    return f"{project_id}_Versand{last_nr:02d}.{extension}", output.getvalue()
+
+
+def export_monthly_planliste_xlsx(
+    conn: Connection, project_id: str, month_start: date
+) -> tuple[str, bytes]:
+    """Export the Planliste through month end and highlight drawings first sent in that month."""
+    project = conn.execute(
+        "SELECT 1 FROM projects WHERE project_id = %s", (project_id,)
+    ).fetchone()
+    if project is None:
+        raise HTTPException(404, f"Project {project_id} was not found.")
+
+    next_month = (
+        date(month_start.year + 1, 1, 1)
+        if month_start.month == 12
+        else date(month_start.year, month_start.month + 1, 1)
+    )
+    month_end = next_month - timedelta(days=1)
+    first_sent = conn.execute(
+        "SELECT DISTINCT ON (i.drawing_id) d.drawing_code, s.submission_date"
+        " FROM submission_items i"
+        " JOIN submissions s ON s.submission_id = i.submission_id"
+        " JOIN drawings d ON d.drawing_id = i.drawing_id"
+        " WHERE s.project_id = %s"
+        " ORDER BY i.drawing_id, s.submission_date, s.versand_nr",
+        (project_id,),
+    ).fetchall()
+    new_codes = [
+        row["drawing_code"]
+        for row in first_sent
+        if month_start <= row["submission_date"] < next_month
+    ]
+    if not new_codes:
+        raise HTTPException(409, "No drawings were first submitted in the selected month.")
+
+    latest = conn.execute(
+        "SELECT max(versand_nr) AS last_nr FROM submissions"
+        " WHERE project_id = %s AND submission_date <= %s",
+        (project_id, month_end),
+    ).fetchone()
+    last_nr = latest["last_nr"]
+    if last_nr is None:
+        raise HTTPException(409, "There are no submissions through the selected month.")
+
+    template = template_file(project_id)
+    if not template.is_file():
+        raise HTTPException(409, f"The original Excel file of project {project_id} was not found on the server.")
+
+    drawings = conn.execute(
+        "SELECT drawing_code FROM drawings WHERE project_id = %s ORDER BY drawing_id", (project_id,)
+    ).fetchall()
+    rows = _find_drawing_rows(template, [drawing["drawing_code"] for drawing in drawings])
+    sends = conn.execute(
+        "SELECT versand_nr, submission_date, status, format, channel FROM submissions"
+        " WHERE project_id = %s AND versand_nr <= %s ORDER BY versand_nr",
+        (project_id, last_nr),
+    ).fetchall()
+    items = conn.execute(
+        "SELECT s.versand_nr, s.status, d.drawing_code, i.revision_index"
+        " FROM submission_items i"
+        " JOIN submissions s ON s.submission_id = i.submission_id"
+        " JOIN drawings d ON d.drawing_id = i.drawing_id"
+        " WHERE s.project_id = %s AND s.versand_nr <= %s ORDER BY s.versand_nr",
+        (project_id, last_nr),
+    ).fetchall()
+
+    template_bytes = template.read_bytes()
+    with ZipFile(BytesIO(template_bytes)) as archive:
+        is_macro_enabled = "xl/vbaProject.bin" in archive.namelist()
+    workbook = load_workbook(BytesIO(template_bytes), keep_vba=is_macro_enabled)
+    sheet = workbook[SHEET_NAME]
+    for row, column, value in send_cells(sends, items, rows):
+        sheet.cell(row=row, column=column, value=value)
+
+    yellow = PatternFill(fill_type="solid", fgColor="FFFF00")
+    for code in new_codes:
+        row = rows[code]
+        # Highlight Dokument Bezeichnung, the adjacent column, and Dokument Nr.
+        for column in (1, 2, 3):
+            sheet.cell(row=row, column=column).fill = yellow
+
+    output = BytesIO()
+    workbook.save(output)
+    extension = "xlsm" if is_macro_enabled else "xlsx"
+    return f"{project_id}_Planliste_{month_start:%Y-%m}.{extension}", output.getvalue()
+
+
 def send_cells(
     sends: list[dict[str, Any]], items: list[dict[str, Any]], drawing_rows: dict[str, int]
 ) -> list[Cell]:
@@ -110,7 +244,8 @@ def send_cells(
         # Index 0 ghi dạng số như trong file, chữ a, b, c... ghi dạng chữ
         index = item["revision_index"]
         row = drawing_rows[item["drawing_code"]]
-        cells.append((row, column, 0 if index == "0" else index))
+        value: int | str = int(index) if index.isdigit() else index
+        cells.append((row, column, value))
         current_status[row] = item["status"]
     cells += [(row, STATUS_COLUMN, current_status.get(row, NOT_SENT)) for row in drawing_rows.values()]
     return cells

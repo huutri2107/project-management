@@ -1,0 +1,25 @@
+# Dùng cho build từ thư mục gốc (Dockerfile.render)
+.git
+.github
+.env
+.env.*
+!.env.example
+
+**/.venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+
+**/node_modules
+frontend/dist
+*.tsbuildinfo
+
+/samples
+/backend/data
+/tmp
+.playwright-mcp
+docs
+
+**/*.xlsm
+**/*.xlsx
+**/*.pdf

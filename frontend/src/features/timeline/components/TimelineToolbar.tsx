@@ -12,7 +12,6 @@ interface Props {
   /** Bộ lọc dự án */
   filter: ReactNode
   /** Không truyền khi chưa thể tạo lần gửi */
-  onCreate?: () => void
 }
 
 export function TimelineToolbar(props: Props) {
@@ -57,13 +56,6 @@ export function TimelineToolbar(props: Props) {
 
       {filter}
 
-      {props.onCreate && (
-        <button type="button" className="primary tl-create" onClick={props.onCreate}>
-          <Icon name="plus" />
-          New submission
-          <kbd>N</kbd>
-        </button>
-      )}
     </header>
   )
 }

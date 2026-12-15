@@ -34,7 +34,7 @@ export interface Placed {
 }
 
 /**
- * Xếp các thanh của một dự án: mỗi thanh bắt đầu đúng ngày và chiếm số cột theo thời lượng,
+ * Xếp các thanh của một dự án: ngày trong dữ liệu là ngày kết thúc; thanh lùi về theo thời lượng,
  * nên các thanh không bao giờ đè lên nhau dù cùng ngày hay dài nhiều ngày.
  * `height` là chiều cao của riêng các tầng thanh; `rowHeight` là chiều cao tối thiểu của hàng.
  */
@@ -46,16 +46,22 @@ export function placeCards(
 ): { cards: Placed[]; height: number; rowHeight: number } {
   const { cardHeight } = ZOOMS[zoom]
   const ends: number[] = []
+  const startDay = (submission: Submission) =>
+    toDay(submission.submission_date) - submission.duration_days + 1
   const sorted = [...submissions].sort(
-    (a, b) => a.submission_date.localeCompare(b.submission_date) || a.versand_nr - b.versand_nr,
+    (a, b) => startDay(a) - startDay(b) || a.versand_nr - b.versand_nr,
   )
   const cards = sorted.map((submission) => {
-    const day = toDay(submission.submission_date) - firstDay
+    const day = startDay(submission) - firstDay
     const left = day * dayWidth + 2
     const width = Math.max(8, submission.duration_days * dayWidth - 4)
+    // Reserve enough room for the whole subject label while preserving the bar's date-based width.
+    const subject = submission.subject || `Submission #${submission.versand_nr}`
+    const labelWidth = subject.length * (zoom === 'quarter' ? 4.8 : 6.2) + 42
+    const occupiedWidth = Math.max(width, labelWidth)
     let lane = ends.findIndex((end) => end <= left)
     if (lane === -1) lane = ends.length
-    ends[lane] = left + width + 2
+    ends[lane] = left + occupiedWidth + 2
     return { submission, left, width, top: lane * (cardHeight + CARD_GAP) }
   })
   // Luôn chừa thêm một tầng trống dưới cùng để thanh tạo mới không xô các thanh hiện có

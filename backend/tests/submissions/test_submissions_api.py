@@ -149,6 +149,8 @@ def test_create_returns_and_stores_the_submission(
         "status": "F",
         "format": "H",
         "channel": "P",
+        "additional_cost": False,
+        "overtime": False,
         "drawing_count": 2,
     }
     # Theo thứ tự nạp, không theo thứ tự gửi lên

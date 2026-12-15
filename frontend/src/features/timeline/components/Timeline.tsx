@@ -3,9 +3,8 @@ import { Link } from 'react-router'
 
 import type { Project } from '../../projects'
 import type { Submission } from '../../submissions'
-import { STATUS, type Status } from '../../../shared/lib/codes'
+import type { DurationAnchor } from '../../submissions/api/submissions'
 import { toDay } from '../../../shared/lib/dates'
-import { StatusBadge } from '../../../shared/components/StatusBadge'
 import { Icon } from '../../../shared/components/Icon'
 import { CardTooltip, type Tip } from './CardTooltip'
 import { dayRange, monthSegments, type Zoom } from './layout'
@@ -28,7 +27,10 @@ interface Props {
   /** Đang tải, lỗi, chưa có dữ liệu: nằm đè lên lưới ngày */
   notice?: ReactNode
   onOpen: (id: number) => void
-  onResizeDuration: (id: number, durationDays: number) => Promise<void>
+  onResizeDuration: (id: number, durationDays: number, anchor: DurationAnchor) => Promise<void>
+  onMoveDate: (id: number, submissionDate: string) => Promise<void>
+  onDuplicate: (id: number) => Promise<void>
+  onDelete: (id: number) => Promise<void>
   /** Không truyền khi chưa thể tạo lần gửi (chưa có dự án) */
   onPickDay?: (date: string, projectId?: string) => void
 }
@@ -101,6 +103,9 @@ export function Timeline(props: Props) {
                   onTip={setTip}
                   onOpen={props.onOpen}
                   onResizeDuration={props.onResizeDuration}
+                  onMoveDate={props.onMoveDate}
+                  onDuplicate={props.onDuplicate}
+                  onDelete={props.onDelete}
                   onPickDay={(date, projectId) => onPickDay?.(date, projectId)}
                 />
               ))}
@@ -134,14 +139,9 @@ export function Timeline(props: Props) {
       </div>
 
       <footer className="tl-legend">
-        {(Object.keys(STATUS) as Status[]).map((status) => (
-          <span key={status}>
-            <StatusBadge status={status} withLabel /> <small>{STATUS[status].note}</small>
-          </span>
-        ))}
         {projects.length > 0 && (
           <p>
-            Click an empty cell to create a submission.
+            Drag a bar to move it; drag either edge to change its duration. Click an empty cell to create a submission.
           </p>
         )}
       </footer>

@@ -11,7 +11,7 @@ export function Layout() {
       <header className="sidebar">
         <div className="brand">
           <img src={logo} alt="MACZT" width="724" height="153" />
-          Drawing submissions
+          Project Management
         </div>
         <nav aria-label="Main">
           <NavLink to="/lan-gui">
@@ -20,7 +20,7 @@ export function Layout() {
           </NavLink>
           <NavLink to="/du-an">
             <Icon name="folder" />
-            Projects
+            Project Dashboard
           </NavLink>
           <NavLink to="/ban-ve">
             <Icon name="drawing" />

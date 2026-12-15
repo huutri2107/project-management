@@ -12,7 +12,7 @@ Từ một lần gửi N của dự án, xuất PDF giống y trang `DOCUMENTLIS
 2. Xoá trắng vùng gửi cũ: `G6:AU9`, `G15:AU17`, và các ô gửi của dòng bản vẽ.
 3. Với mỗi lần gửi `k` từ 1 tới N, cột = `G` + (k − 1):
    - Dòng 6 = `k` (hiện `01`, `02`… nhờ định dạng `00` có sẵn)
-   - Dòng 7 = ngày, dòng 8 = tháng, dòng 9 = năm 2 số (`2026` → `26`)
+   - Dòng 7 = ngày, dòng 8 = tháng, dòng 9 = năm 2 số (`2026` → `26`), lấy đúng `submission_date` trong database
    - Dòng 15 / 16 / 17 = status / format / channel
    - Với mỗi bản vẽ trong lần gửi: ô (dòng có mã bản vẽ ở cột `C` của file gốc, cột) = index (`0`, `a`, `b`…)
 4. Tính lại công thức để cột `D` (Aktueller Index) hiện index mới nhất.

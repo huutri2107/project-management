@@ -8,6 +8,7 @@ interface Props {
   eyebrow?: ReactNode
   title: ReactNode
   subtitle?: ReactNode
+  centerLabel?: ReactNode
   /** Hàng nút cố định ở đáy */
   footer?: ReactNode
   /** Gần hết bề ngang, cho form nhiều cột */
@@ -27,6 +28,7 @@ export function Drawer({
   eyebrow,
   title,
   subtitle,
+  centerLabel,
   footer,
   wide,
   closeOnBackdrop = true,
@@ -86,6 +88,7 @@ export function Drawer({
           >
             <Icon name="close" />
           </button>
+          {centerLabel && <strong className="drawer-header-center">{centerLabel}</strong>}
         </header>
         <div className="drawer-body">{children}</div>
         {footer && <footer className="drawer-footer">{footer}</footer>}

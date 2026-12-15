@@ -33,6 +33,7 @@ export function DrawingPicker(props: Props) {
   const list = useRef<HTMLDivElement>(null)
   /** Bản vẽ bấm lần trước, làm đầu dải khi Shift+bấm */
   const anchor = useRef<number>(undefined)
+  const reviseAnchor = useRef<number>(undefined)
 
   useEffect(() => {
     // Dự án vừa tải xong: gõ tìm được ngay, trừ khi người dùng đang ở ô khác
@@ -56,7 +57,7 @@ export function DrawingPicker(props: Props) {
   const blocks = [...Map.groupBy(drawings, sectionOf)]
   const allChosen = matches.every((drawing) => selected.has(drawing.drawing_id))
   const revisable = drawings
-    .filter((drawing) => selected.has(drawing.drawing_id) && canRevise(drawing, nextIndex))
+    .filter((drawing) => selected.has(drawing.drawing_id) && canRevise(drawing))
     .map((drawing) => drawing.drawing_id)
   const allRevised = revisable.every((id) => revised.has(id))
 
@@ -75,6 +76,30 @@ export function DrawingPicker(props: Props) {
     const to = visible.indexOf(drawing)
     anchor.current = drawing.drawing_id
     select(from < 0 ? [drawing] : visible.slice(Math.min(from, to), Math.max(from, to) + 1), checked)
+  }
+
+  function revise(ids: number[], checked: boolean, range = false) {
+    const id = ids[0]
+    if (!range || id === undefined) {
+      onRevise(ids, checked)
+      if (id !== undefined) reviseAnchor.current = id
+      return
+    }
+
+    const candidates = visible.filter(
+      (drawing) => selected.has(drawing.drawing_id) && canRevise(drawing),
+    )
+    const from = candidates.findIndex((drawing) => drawing.drawing_id === reviseAnchor.current)
+    const to = candidates.findIndex((drawing) => drawing.drawing_id === id)
+    if (from < 0 || to < 0) {
+      onRevise([id], checked)
+      reviseAnchor.current = id
+      return
+    }
+    onRevise(
+      candidates.slice(Math.min(from, to), Math.max(from, to) + 1).map((drawing) => drawing.drawing_id),
+      checked,
+    )
   }
 
   function toggleOpen(section: string) {
@@ -103,7 +128,7 @@ export function DrawingPicker(props: Props) {
   function handleListKey(event: KeyboardEvent) {
     const row = (event.target as Element).closest('li')
     if (event.key.toLowerCase() === 'r' && !event.ctrlKey && !event.metaKey) {
-      row?.querySelector<HTMLButtonElement>('button.revise')?.click()
+      row?.querySelector<HTMLInputElement>('input.revise')?.click()
       return
     }
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
@@ -139,7 +164,6 @@ export function DrawingPicker(props: Props) {
           ref={searchBox}
           value={search}
           label="Search drawings"
-          describedBy="picker-help"
           placeholder="Search by code or name, e.g. 0070 or Sohle…"
           onChange={setSearch}
           onKeyDown={handleSearchKey}
@@ -151,10 +175,6 @@ export function DrawingPicker(props: Props) {
           {selected.size > 0 && chip('selected', 'Selected', selected.size)}
         </div>
         <div className="picker-status">
-          <p id="picker-help">
-            <kbd>↵</kbd> tick first match <kbd>↓</kbd> go to list <kbd>Shift</kbd> + click ticks a
-            range <kbd>R</kbd> mark revised
-          </p>
           {(terms.length > 0 || block) && matches.length > 0 && (
             <button type="button" className="ghost small" onClick={() => select(matches, !allChosen)}>
               {allChosen ? 'Clear' : 'Select'} {matches.length} shown
@@ -163,8 +183,8 @@ export function DrawingPicker(props: Props) {
           {revisable.length > 0 && (
             <button type="button" className="small" onClick={() => onRevise(revisable, !allRevised)}>
               {allRevised
-                ? `Unmark ${revisable.length} revised`
-                : `Mark ${revisable.length} selected as revised`}
+                ? `Clear ${revisable.length} index increases`
+                : `Increase index for ${revisable.length} selected`}
             </button>
           )}
         </div>
@@ -187,7 +207,7 @@ export function DrawingPicker(props: Props) {
             open={isOpen(section)}
             onToggleOpen={() => toggleOpen(section)}
             onToggle={toggle}
-            onRevise={onRevise}
+            onRevise={revise}
             onSelectAll={select}
           />
         ))}

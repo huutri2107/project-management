@@ -1,14 +1,76 @@
 """Xuất PDF Planliste (task 07): GET /submissions/{id}/pdf."""
 
+from datetime import datetime
+from io import BytesIO
+from pathlib import Path as FilePath
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Path, Response
+from fastapi import APIRouter, File, HTTPException, Path as ApiPath, Query, Response, UploadFile
+from openpyxl import load_workbook
 
+from app.core.config import get_settings
 from app.core.db import DbConnection, DbId
-from app.export.pdf_export import export_submission_pdf
+from app.export.pdf_export import (
+    export_monthly_planliste_xlsx,
+    export_submission_pdf,
+    export_submission_xlsx,
+)
+from app.submissions.service import submission_not_found
 
 router = APIRouter(tags=["export"])
+MAX_HOURS_FILE_BYTES = 25 * 1024 * 1024
+HOURS_DIR = "collecting-hours"
+
+
+def _hours_file(submission_id: int, extension: str) -> FilePath:
+    return get_settings().data_dir / HOURS_DIR / f"{submission_id}.{extension}"
+
+
+@router.post("/submissions/{submission_id}/collecting-hours", status_code=201)
+def upload_collecting_hours(
+    submission_id: Annotated[DbId, ApiPath()],
+    conn: DbConnection,
+    file: UploadFile = File(...),
+) -> dict[str, bool]:
+    """Store an Excel collecting-hours workbook against this submission."""
+    submission = conn.execute(
+        "SELECT versand_nr FROM submissions WHERE submission_id = %s", (submission_id,)
+    ).fetchone()
+    if submission is None:
+        raise submission_not_found(submission_id)
+    extension = FilePath(file.filename or "").suffix.lower().lstrip(".")
+    if extension not in {"xlsx", "xlsm"}:
+        raise HTTPException(422, "Choose an Excel workbook (.xlsx or .xlsm).")
+    content = file.file.read(MAX_HOURS_FILE_BYTES + 1)
+    if not content:
+        raise HTTPException(422, "The selected Excel file is empty.")
+    if len(content) > MAX_HOURS_FILE_BYTES:
+        raise HTTPException(413, "The file is too large (maximum 25 MB).")
+    try:
+        workbook = load_workbook(BytesIO(content), read_only=True, keep_vba=extension == "xlsm")
+        workbook.close()
+    except Exception:
+        raise HTTPException(422, "The selected file is not a valid Excel workbook.") from None
+
+    directory = get_settings().data_dir / HOURS_DIR
+    directory.mkdir(parents=True, exist_ok=True)
+    destination = _hours_file(submission_id, extension)
+    old = conn.execute(
+        "SELECT file_extension FROM collecting_hours_files WHERE submission_id = %s",
+        (submission_id,),
+    ).fetchone()
+    destination.write_bytes(content)
+    conn.execute(
+        "INSERT INTO collecting_hours_files (submission_id, file_extension, original_name)"
+        " VALUES (%s, %s, %s) ON CONFLICT (submission_id) DO UPDATE SET"
+        " file_extension = EXCLUDED.file_extension, original_name = EXCLUDED.original_name,"
+        " uploaded_at = now()",
+        (submission_id, extension, FilePath(file.filename or f"collecting-hours.{extension}").name),
+    )
+    if old and old["file_extension"] != extension:
+        _hours_file(submission_id, old["file_extension"]).unlink(missing_ok=True)
+    return {"uploaded": True}
 
 
 @router.get(
@@ -16,11 +78,58 @@ router = APIRouter(tags=["export"])
     response_class=Response,
     responses={200: {"content": {"application/pdf": {}}}},
 )
-def download_pdf(submission_id: Annotated[DbId, Path()], conn: DbConnection) -> Response:
+def download_pdf(submission_id: Annotated[DbId, ApiPath()], conn: DbConnection) -> Response:
     """Planliste gồm các lần gửi từ 1 tới lần gửi này, tên `<ProjektID>_Versand<NN>.pdf`."""
     filename, content = export_submission_pdf(conn, submission_id)
     return Response(
         content,
         media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
+    )
+
+
+@router.get(
+    "/submissions/{submission_id}/xlsx",
+    response_class=Response,
+    responses={200: {"content": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}}}},
+)
+def download_xlsx(submission_id: Annotated[DbId, ApiPath()], conn: DbConnection) -> Response:
+    """Download the project's Excel workbook filled through the selected submission."""
+    filename, content = export_submission_xlsx(conn, submission_id)
+    return Response(
+        content,
+        media_type=(
+            "application/vnd.ms-excel.sheet.macroEnabled.12"
+            if filename.endswith(".xlsm")
+            else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ),
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
+    )
+
+
+@router.get(
+    "/projects/{project_id}/monthly-planliste.xlsx",
+    response_class=Response,
+    responses={200: {"content": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}}}},
+)
+def download_monthly_planliste(
+    project_id: str,
+    conn: DbConnection,
+    month: Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")],
+) -> Response:
+    """Export the Planliste through the chosen month and mark its first-sent drawings yellow."""
+    try:
+        month_start = datetime.strptime(month, "%Y-%m").date()
+    except ValueError:
+        raise HTTPException(422, "Month must use YYYY-MM format.") from None
+    filename, content = export_monthly_planliste_xlsx(conn, project_id, month_start)
+    media_type = (
+        "application/vnd.ms-excel.sheet.macroEnabled.12"
+        if filename.endswith(".xlsm")
+        else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    return Response(
+        content,
+        media_type=media_type,
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
     )

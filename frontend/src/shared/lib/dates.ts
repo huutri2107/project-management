@@ -48,6 +48,15 @@ export function weekdayShort(day: number): string {
   return WEEKDAYS[weekday(day)]!.slice(0, 3)
 }
 
+/** Số tuần ISO 8601 (tuần bắt đầu từ Thứ Hai). */
+export function isoWeekNumber(day: number): number {
+  const date = new Date(day * DAY_MS)
+  const thursday = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
+  thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7))
+  const yearStart = Date.UTC(thursday.getUTCFullYear(), 0, 1)
+  return Math.ceil(((thursday.getTime() - yearStart) / DAY_MS + 1) / 7)
+}
+
 /** '2026-03-06' -> '06 Mar 2026' (ghi tên tháng để không nhầm ngày với tháng) */
 export function formatDate(iso: string): string {
   const [year, month, day] = iso.split('-')

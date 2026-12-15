@@ -87,6 +87,20 @@ def test_zero_padded_number_format() -> None:
     assert result.sends[0].items == [Item(32, "0")]
 
 
+def test_zero_padded_text_indexes_are_normalized() -> None:
+    result = read_planliste(planliste_bytes({"G32": "00", "G35": "02"}))
+    assert result.sends[0].items == [Item(32, "0"), Item(35, "2")]
+
+
+def test_empty_send_metadata_uses_defaults_with_warning() -> None:
+    result = read_planliste(planliste_bytes({"G15": None, "G16": None, "H17": None}))
+    assert (result.sends[0].status, result.sends[0].format, result.sends[0].channel) == ("V", "S", "M")
+    assert (result.sends[1].status, result.sends[1].format, result.sends[1].channel) == ("P", "H", "M")
+    assert any("Status" in warning and "G" in warning for warning in result.warnings)
+    assert any("Format" in warning and "G" in warning for warning in result.warnings)
+    assert any("Ausgabe" in warning and "H" in warning for warning in result.warnings)
+
+
 def test_formula_code_row_with_a_name_is_reported_as_skipped() -> None:
     result = read_planliste(planliste_bytes({"A36": "Dòng công thức", "C36": '="X"'}))
     assert len(result.drawings) == 2
@@ -123,12 +137,10 @@ def errors_of(content: bytes) -> str:
         ({"G7": 31, "G8": 2}, "Column G: invalid submission date"),
         ({"H7": None}, "Column H: invalid submission date"),
         ({"G9": 2026}, "Column G: invalid submission date"),
-        ({"G15": None}, "Cell G15 (Status) must be V/P/F, it is empty"),
-        ({"G16": None}, "Cell G16 (Format) must be H/S, it is empty"),
-        ({"H17": None}, "Cell H17 (Ausgabe) must be P/M/W, it is empty"),
         ({"G15": "X"}, "found 'X'"),
+        ({"G16": "X"}, "found 'X'"),
+        ({"H17": "X"}, "found 'X'"),
         ({"G32": "A"}, "Cell G32: index"),
-        ({"G32": 1}, "Cell G32: index"),
         ({"G32": "0.1"}, "Cell G32: index"),
         ({"G6": "Nr"}, "Cell G6"),
         ({"H6": 1}, "Versand Nr 1 appears in both column G and column H"),
@@ -139,7 +151,7 @@ def test_invalid_data_is_rejected(changes: dict, expected: str) -> None:
 
 
 def test_all_errors_are_reported_together() -> None:
-    message = errors_of(planliste_bytes({"B2": None, "G15": None, "H8": 13}))
+    message = errors_of(planliste_bytes({"B2": None, "G15": "X", "H8": 13}))
     assert "B2" in message and "G15" in message and "Column H" in message
 
 

@@ -1,4 +1,4 @@
-import { apiFetch } from '../../../shared/api/client'
+import { apiDownload, apiFetch } from '../../../shared/api/client'
 import type { Status } from '../../../shared/lib/codes'
 
 export interface SubmissionRef {
@@ -49,11 +49,45 @@ export function listDrawings(signal?: AbortSignal): Promise<DrawingListItem[]> {
   return apiFetch<DrawingListItem[]>('/drawings', { signal })
 }
 
-export function getProject(projectId: string, signal?: AbortSignal): Promise<ProjectDetail> {
-  return apiFetch<ProjectDetail>(`/projects/${encodeURIComponent(projectId)}`, { signal })
+export interface DrawingFields {
+  drawing_code: string
+  drawing_name: string | null
+  section: string | null
+}
+
+export function createDrawing(projectId: string, data: DrawingFields): Promise<Drawing> {
+  return apiFetch<Drawing>(`/projects/${encodeURIComponent(projectId)}/drawings`, {
+    method: 'POST',
+    json: data,
+  })
+}
+
+export function updateDrawing(id: number, data: DrawingFields): Promise<Drawing> {
+  return apiFetch<Drawing>(`/drawings/${id}`, { method: 'PATCH', json: data })
+}
+
+export function deleteDrawing(id: number): Promise<void> {
+  return apiFetch<void>(`/drawings/${id}`, { method: 'DELETE' })
+}
+
+export function getProject(
+  projectId: string,
+  signal?: AbortSignal,
+  beforeSubmissionId?: number,
+): Promise<ProjectDetail> {
+  const query = beforeSubmissionId ? `?before_submission_id=${beforeSubmissionId}` : ''
+  return apiFetch<ProjectDetail>(`/projects/${encodeURIComponent(projectId)}${query}`, { signal })
 }
 
 /** Xoá dự án cùng bản vẽ, lịch sử gửi và file Excel đã nạp. */
 export function deleteProject(projectId: string): Promise<void> {
   return apiFetch<void>(`/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' })
+}
+
+export function downloadMonthlyPlanliste(projectId: string, month: string): Promise<string> {
+  const project = encodeURIComponent(projectId)
+  return apiDownload(
+    `/projects/${project}/monthly-planliste.xlsx?month=${encodeURIComponent(month)}`,
+    `${projectId}_Planliste_${month}.xlsm`,
+  )
 }
