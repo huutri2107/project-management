@@ -1,0 +1,1 @@
+ALTER TABLE collecting_hours_files ENABLE ROW LEVEL SECURITY;

@@ -137,7 +137,7 @@ def test_failure_while_saving_keeps_nothing(
 
 @pytest.mark.parametrize("step", ["preview", "confirm"])
 def test_invalid_file_is_rejected(database: str, client: TestClient, step: str) -> None:
-    response = upload(client, step, planliste_bytes({"G32": "X", "G15": None}))
+    response = upload(client, step, planliste_bytes({"G32": "X", "G15": "X"}))
 
     assert response.status_code == 422
     assert "G32" in response.json()["detail"] and "G15" in response.json()["detail"]

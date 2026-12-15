@@ -14,9 +14,11 @@ COLUMNS = {
     "drawings": {"drawing_id", "project_id", "drawing_code", "drawing_name", "section"},
     "submissions": {
         "submission_id", "project_id", "versand_nr", "submission_date", "duration_days", "status", "format",
-        "channel", "additional_cost", "overtime",
+        "channel", "additional_cost", "overtime", "subject", "team_id", "overtime_hours", "extra_charge_id",
     },
     "submission_items": {"submission_id", "drawing_id", "revision_index"},
+    "teams": {"team_id", "team_name"},
+    "collecting_hours_files": {"submission_id", "file_extension", "original_name", "uploaded_at"},
 }
 
 
@@ -81,7 +83,15 @@ def test_empty_database(empty_database: str) -> None:
         "003_submission_date_end.sql",
         "004_numeric_revision_index.sql",
         "005_submission_charge_flags.sql",
-        "005_submission_charge_flags.sql",
+        "006_submission_subject.sql",
+        "007_renumber_submissions_by_end_date.sql",
+        "008_assigned_teams.sql",
+        "009_teams_rls.sql",
+        "010_collecting_hours.sql",
+        "011_overtime_hours.sql",
+        "012_unbounded_overtime_hours.sql",
+        "013_extra_charge_id.sql",
+        "014_collecting_hours_rls.sql",
     ]
     assert run_migrations() == []
 

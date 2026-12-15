@@ -146,11 +146,17 @@ def test_create_returns_and_stores_the_submission(
         "versand_nr": 1,
         "submission_date": "2026-12-12",
         "duration_days": 1,
+        "subject": "",
         "status": "F",
         "format": "H",
         "channel": "P",
         "additional_cost": False,
+        "extra_charge_id": None,
         "overtime": False,
+        "overtime_hours": None,
+        "team_id": None,
+        "team_name": None,
+        "has_collecting_hours": False,
         "drawing_count": 2,
     }
     # Theo thứ tự nạp, không theo thứ tự gửi lên
@@ -223,15 +229,17 @@ def test_latest_index_follows_versand_nr(client: TestClient, conn: psycopg.Conne
 
     created = create(client, [first], revised_ids=[first])
 
-    assert created["versand_nr"] == 4
+    # Tạo xong thì cả dự án được đánh số lại theo ngày gửi
+    assert created["versand_nr"] == 3
     assert indexes(created) == {"CODE-9": "c"}
 
 
 def test_date_earlier_than_previous_send_is_allowed(client: TestClient, drawings: list[int]) -> None:
-    create(client, drawings[:1], submission_date="2026-12-12")
+    later = create(client, drawings[:1], submission_date="2026-12-12")
     earlier = create(client, drawings[:1], submission_date="2026-01-05")
-    assert earlier["versand_nr"] == 2
+    assert earlier["versand_nr"] == 1
     assert indexes(earlier) == {"CODE-9": "0"}
+    assert client.get(f"/api/submissions/{later['submission_id']}").json()["versand_nr"] == 2
 
 
 def test_versand_nr_is_per_project(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
@@ -240,7 +248,8 @@ def test_versand_nr_is_per_project(client: TestClient, conn: psycopg.Connection,
     add_history(conn, OTHER, 41, {other: "c"})
 
     assert create(client, drawings[:1])["versand_nr"] == 1
-    assert create(client, [other], project_id=OTHER)["versand_nr"] == 42
+    # Mỗi dự án đánh số riêng theo ngày gửi: số 41 nạp sẵn thành 1
+    assert create(client, [other], project_id=OTHER)["versand_nr"] == 2
 
 
 def test_preview_next_index(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
@@ -490,18 +499,18 @@ def test_delete_latest_submission(client: TestClient, conn: psycopg.Connection, 
     assert indexes(again) == {"CODE-9": "a", "CODE-2": "0"}
 
 
-def test_only_the_latest_submission_can_be_deleted(
+def test_deleting_older_submissions_renumbers_the_rest(
     client: TestClient, conn: psycopg.Connection, drawings: list[int]
 ) -> None:
     first = drawings[0]
-    older = create(client, [first])
-    create(client, [first])
-    path = f"/api/submissions/{older['submission_id']}"
+    oldest, middle, latest = (create(client, [first]) for _ in range(3))
 
-    for response in (client.delete(path), client.delete(f"{path}/items/{first}")):
-        assert response.status_code == 409, response.text
-        assert "#2" in response.json()["detail"]
-    assert count(conn, "submission_items") == 2
+    assert client.delete(f"/api/submissions/{oldest['submission_id']}").status_code == 204
+    # Gỡ bản vẽ cuối cùng thì lần gửi cũng bị xoá
+    assert client.delete(f"/api/submissions/{middle['submission_id']}/items/{first}").status_code == 204
+
+    assert client.get(f"/api/submissions/{latest['submission_id']}").json()["versand_nr"] == 1
+    assert count(conn, "submissions") == 1
     assert client.delete("/api/submissions/999999").status_code == 404
 
 
