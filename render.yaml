@@ -8,8 +8,8 @@ services:
     region: singapore
     dockerfilePath: ./Dockerfile.render
     dockerContext: .
-    # Tắt auto-deploy theo commit để GitHub Actions (.github/workflows/cd.yml) trigger sau khi CI pass
-    autoDeployTrigger: off
+    # Render waits for GitHub Actions checks on the linked branch.
+    autoDeployTrigger: checksPass
     healthCheckPath: /health/live
     envVars:
       # Chuỗi Session Pooler từ Supabase (IPv4; ký tự đặc biệt trong mật khẩu cần URL-encode, ví dụ # -> %23, $ -> %24)

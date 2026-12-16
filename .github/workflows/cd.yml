@@ -1,10 +1,8 @@
-name: CD
+name: Manual Render deploy via hook
 
+# Automatic deploys are managed by Render (render.yaml). This optional
+# manual fallback requires the RENDER_DEPLOY_HOOK_URL repository secret.
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -16,10 +14,6 @@ concurrency:
 
 jobs:
   deploy:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Render deploy hook
