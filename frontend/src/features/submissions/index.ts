@@ -3,6 +3,7 @@ import './styles/submission.css'
 export {
   listProjectItems,
   listProjectSubmissions,
+  updateSubmissionItem,
   type Submission,
   type SubmissionItem,
 } from './api/submissions'

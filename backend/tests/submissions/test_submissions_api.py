@@ -125,6 +125,42 @@ def test_never_sent_gets_zero_even_if_revised(client: TestClient, drawings: list
     assert indexes(created) == {"CODE-9": "0"}
 
 
+def test_update_item_index(client: TestClient, drawings: list[int]) -> None:
+    first, second, third = drawings
+    created = create(client, [first, second])
+
+    response = client.patch(
+        f"/api/submissions/{created['submission_id']}/items/{first}",
+        json={"revision_index": "C"},
+    )
+
+    assert response.status_code == 200, response.text
+    # Chữ hoa được đưa về chữ thường, đúng quy tắc index
+    assert response.json() == {
+        "submission_id": created["submission_id"],
+        "drawing_id": first,
+        "revision_index": "c",
+    }
+    detail = client.get(f"/api/submissions/{created['submission_id']}").json()
+    assert indexes(detail) == {"CODE-9": "c", "CODE-2": "0"}
+    project = client.get(f"/api/projects/{PROJECT}").json()
+    current = {drawing["drawing_code"]: drawing["current_index"] for drawing in project["drawings"]}
+    assert current["CODE-9"] == "c"
+
+    for invalid in ("01", "A1", "", "0a", "ä"):
+        response = client.patch(
+            f"/api/submissions/{created['submission_id']}/items/{first}",
+            json={"revision_index": invalid},
+        )
+        assert response.status_code == 422, invalid
+
+    response = client.patch(
+        f"/api/submissions/{created['submission_id']}/items/{third}",
+        json={"revision_index": "0"},
+    )
+    assert response.status_code == 404
+
+
 def test_revised_ids_must_be_sent(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
     first, second, _ = drawings
     response = client.post(f"/api/projects/{PROJECT}/submissions", json=body([first], revised_ids=[second]))
@@ -363,7 +399,8 @@ def test_projects(client: TestClient, conn: psycopg.Connection, drawings: list[i
         "status": "P",
     }
     assert (listed[1]["drawing_count"], listed[1]["submission_count"], listed[1]["last_submission"]) == (0, 0, None)
-    assert {k: v for k, v in detail.items() if k != "drawings"} == listed[0]
+    assert {k: v for k, v in detail.items() if k not in ("drawings", "sections")} == listed[0]
+    assert detail["sections"] == []
     assert [(d["drawing_code"], d["section"], d["current_index"], d["last_versand_nr"]) for d in detail["drawings"]] == [
         ("CODE-9", "R(021)01.1", "a", 2),
         ("CODE-2", "R(021)01.1", None, None),

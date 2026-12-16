@@ -1,4 +1,4 @@
-﻿/* Khung app: sidebar bÃªn trÃ¡i, ná»™i dung bÃªn pháº£i. */
+/* Khung app: sidebar bÃªn trÃ¡i, ná»™i dung bÃªn pháº£i. */
 .app {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -21,23 +21,6 @@
   /* XÃ¡m than á»Ÿ trÃªn, ngáº£ xanh dÆ°Æ¡ng dáº§n xuá»‘ng Ä‘Ã¡y */
   background: linear-gradient(180deg, #ffffff 0%, #f4f8fc 55%, #eaf3fa 100%);
   box-shadow: var(--shadow-card);
-}
-
-.brand {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  padding-top: var(--space-2);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: 600;
-}
-
-.brand img {
-  width: 100%;
-  max-width: 10rem;
-  height: auto;
 }
 
 .sidebar nav {

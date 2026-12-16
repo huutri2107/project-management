@@ -64,19 +64,100 @@ export function placeCards(
     ends[lane] = left + occupiedWidth + 2
     return { submission, left, width, top: lane * (cardHeight + CARD_GAP) }
   })
-  // Luôn chừa thêm một tầng trống dưới cùng để thanh tạo mới không xô các thanh hiện có
+  // Reserve one spare lane for rearranging bars within the project.
   const height = (ends.length + 1) * (cardHeight + CARD_GAP) - CARD_GAP
   return { cards, height, rowHeight: Math.max(ROW_MIN_HEIGHT, height + 2 * ROW_PADDING) }
 }
 
-/** Tầng trên cùng còn trống cho một mốc mới đặt tại `left`: chỗ để vẽ ô viền đứt. */
-export function freeTop(cards: Placed[], left: number, width: number, zoom: Zoom): number {
+type Bounds = { min: number; max: number; zoom: Zoom }
+
+function overlaps(a: Placed, b: Placed) {
+  return a.left < b.left + b.width + 2 && b.left < a.left + a.width + 2
+}
+
+function freeTop(cards: Placed[], card: Placed, { min, max, zoom }: Bounds) {
   const step = ZOOMS[zoom].cardHeight + CARD_GAP
-  const taken = (top: number) =>
-    cards.some((c) => c.top === top && c.left < left + width + 2 && left < c.left + c.width + 2)
-  let top = 0
-  while (taken(top)) top += step
-  return top
+  const desired = card.top
+  const neighbors = cards.filter((c) => overlaps(c, card)).sort((a, b) => a.top - b.top)
+  let closest: number | undefined
+  let start = min
+  function consider(end: number) {
+    if (start > end + 0.001) return
+    const top = Math.min(end, Math.max(start, desired))
+    if (closest === undefined || Math.abs(top - desired) < Math.abs(closest - desired)) {
+      closest = top
+    }
+  }
+  for (const other of neighbors) {
+    consider(Math.min(max, other.top - step))
+    start = Math.max(start, other.top + step)
+  }
+  consider(max)
+  return closest
+}
+
+/** Keep the dropped bar fixed. Only bars that intersect it need a new slot. */
+export function arrangeTops(cards: Placed[], bounds: Bounds, movedId?: number): Placed[] {
+  // Cards arrive sorted by start day. Handle independent date ranges separately.
+  const result: Placed[] = []
+  for (let start = 0; start < cards.length;) {
+    let end = start + 1
+    let right = cards[start].left + cards[start].width + 2
+    while (end < cards.length && cards[end].left < right) {
+      right = Math.max(right, cards[end].left + cards[end].width + 2)
+      end++
+    }
+    result.push(...arrangeGroup(cards.slice(start, end), bounds, movedId))
+    start = end
+  }
+  return result
+}
+
+function arrangeGroup(cards: Placed[], bounds: Bounds, movedId?: number): Placed[] {
+  const moved = cards.find((c) => c.submission.submission_id === movedId)
+  const fixed: Placed[] = moved ? [moved] : []
+  const displaced: Placed[] = []
+  const step = ZOOMS[bounds.zoom].cardHeight + 2
+  for (const card of cards) {
+    if (card === moved) continue
+    const blocked = fixed.some((c) => overlaps(c, card) && Math.abs(c.top - card.top) < step - 0.001)
+    if (blocked) displaced.push(card)
+    else fixed.push(card)
+  }
+  if (!displaced.length) return cards
+
+  const replacements = new Map<Placed, number>()
+  for (const card of displaced) {
+    const top = freeTop(fixed, card, bounds)
+    if (top === undefined) return packAround(cards, moved ?? fixed[0], bounds)
+    replacements.set(card, top)
+    fixed.push({ ...card, top })
+  }
+  return cards.map((card) => replacements.has(card) ? { ...card, top: replacements.get(card)! } : card)
+}
+
+// Fragmented gaps can leave no full slot. Keep the anchor and pack the overlapping
+// date range in start-date order. The spare lane and row padding allow a 2px gap.
+function packAround(cards: Placed[], anchor: Placed, bounds: Bounds): Placed[] {
+  const step = ZOOMS[bounds.zoom].cardHeight + 2
+  const slots: number[] = []
+  for (let y = bounds.min; y <= anchor.top - step; y += step) slots.push(y)
+  for (let y = bounds.max; y >= anchor.top + step; y -= step) slots.push(y)
+  const ends = slots.map(() => -Infinity)
+  const packed = new Map<Placed, number>()
+  for (const card of cards) {
+    if (card === anchor) continue
+    let best = -1
+    for (const [i, y] of slots.entries()) {
+      if (ends[i] > card.left) continue
+      if (best < 0 || Math.abs(y - card.top) < Math.abs(slots[best] - card.top)) best = i
+    }
+    if (best >= 0) {
+      ends[best] = card.left + card.width + 2
+      packed.set(card, slots[best])
+    }
+  }
+  return cards.map((card) => packed.has(card) ? { ...card, top: packed.get(card)! } : card)
 }
 
 /** Khoảng ngày cuộn được: bao mọi lần gửi và hôm nay, chừa lề hai đầu, bắt đầu từ Thứ Hai. */

@@ -137,7 +137,7 @@ function Done({ result, onAgain }: { result: ImportSummary; onAgain: () => void 
           {result.item_count} drawing entries sent).
         </p>
         <div className="actions">
-          <Link className="btn primary" to={`/?${query}`}>
+          <Link className="btn primary" to="/">
             Open timeline
           </Link>
           <Link className="btn" to={`/lan-gui?${query}`}>

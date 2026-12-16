@@ -1,25 +1,27 @@
 import {
   useEffect,
-  useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
-  type PointerEvent,
   type SyntheticEvent,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { useTimelineDrag } from './useTimelineDrag'
+import type { OpenTimelineMenu } from './TimelineMenu'
 
 import type { Submission } from '../../submissions'
 import { STATUS } from '../../../shared/lib/codes'
-import { formatDate, fromDay, toDay, todayIso } from '../../../shared/lib/dates'
+import { formatDate, fromDay, toDay } from '../../../shared/lib/dates'
 import { plural } from '../../../shared/lib/text'
 import type { Tip } from './CardTooltip'
 import type { DurationAnchor } from '../../submissions/api/submissions'
-import { Icon } from '../../../shared/components/Icon'
 
 interface Props {
   submission: Submission
-  style: CSSProperties
+  left: number
+  top: number
+  height: number
+  bounds: { min: number; max: number }
+  onMoveTop: (id: number, top: number) => void
+  labelWidth?: number
   dayWidth: number
   selected: boolean
   /** Vừa được tạo: nháy để dễ thấy */
@@ -27,111 +29,57 @@ interface Props {
   onOpen: (id: number) => void
   onResizeDuration: (id: number, durationDays: number, anchor: DurationAnchor) => Promise<void>
   onMoveDate: (id: number, submissionDate: string) => Promise<void>
-  onDuplicate: (id: number) => Promise<void>
-  onDelete: (id: number) => Promise<void>
+  today: string
+  onMenu: OpenTimelineMenu
   onTip: (tip: Tip | undefined) => void
 }
 
-/** Kéo thân thanh để dời ngày; kéo hai đầu để đổi thời lượng. */
+/** Kéo ngang để dời ngày, kéo dọc để sắp xếp trong dự án, kéo hai đầu để đổi thời lượng. */
 export function TimelineCard(props: Props) {
-  const { submission, selected, highlight, onOpen, onResizeDuration, onMoveDate, onDuplicate, onDelete, onTip } = props
+  const { submission, selected, highlight, onOpen, onResizeDuration, onMoveDate, onTip } = props
   const { submission_id, project_id, versand_nr, subject, status, drawing_count, additional_cost } = submission
-  const [previewDuration, setPreviewDuration] = useState<number | undefined>(undefined)
-  const [resizeAnchor, setResizeAnchor] = useState<DurationAnchor>('start')
-  const [previewDateOffset, setPreviewDateOffset] = useState(0)
+  // Keep the whole displayed interval until the refreshed list catches up, including
+  // when another drag starts immediately after resizing the right edge.
+  const [pending, setPending] = useState<{ date: string; duration: number }>()
   const [saving, setSaving] = useState(false)
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number }>()
-  const previewRef = useRef<number | undefined>(undefined)
-  const drag = useRef<{ x: number; duration: number; anchor: DurationAnchor } | undefined>(undefined)
-  const moveDrag = useRef<{ x: number } | undefined>(undefined)
-  const moveOffset = useRef(0)
-  const suppressClick = useRef(false)
-  const duration = previewDuration ?? submission.duration_days
+  const displayedDate = pending?.date ?? submission.submission_date
+  const duration = pending?.duration ?? submission.duration_days
   const width = Math.max(8, duration * props.dayWidth - 4)
-  const resizeLeftShift =
-    resizeAnchor === 'end' ? (submission.duration_days - duration) * props.dayWidth : 0
+  const startShift = pending
+    ? toDay(displayedDate) - toDay(submission.submission_date) + submission.duration_days - duration
+    : 0
   const durationLabel = plural(duration, 'day')
   const label = `${project_id}, submission #${versand_nr}${subject ? `, ${subject}` : ''}, ${formatDate(
-    submission.submission_date,
+    displayedDate,
   )}, ${durationLabel}, status ${status} ${STATUS[status].label}, ${plural(drawing_count, 'drawing')}`
 
   useEffect(() => {
-    if (previewDuration === submission.duration_days) {
-      previewRef.current = undefined
-      setPreviewDuration(undefined)
+    if (pending?.date === submission.submission_date && pending.duration === submission.duration_days) {
+      setPending(undefined)
     }
-  }, [previewDuration, submission.duration_days])
+  }, [pending, submission.submission_date, submission.duration_days])
 
-  useEffect(() => {
-    if (!contextMenu) return
-    function closeOnEscape(event: globalThis.KeyboardEvent) {
-      if (event.key === 'Escape') setContextMenu(undefined)
-    }
-    window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [contextMenu])
-
-  const showTip = (event: SyntheticEvent) =>
+  const showTip = (event: SyntheticEvent) => {
+    if (moveDrag.current) return
     onTip({
-      submission: { ...submission, duration_days: duration },
+      submission: { ...submission, submission_date: displayedDate, duration_days: duration },
       anchor: event.currentTarget.getBoundingClientRect(),
     })
+  }
   const hideTip = () => onTip(undefined)
 
-  function setDurationPreview(days: number) {
-    previewRef.current = days
-    setPreviewDuration(days)
-  }
-
   async function saveDuration(days: number, anchor: DurationAnchor) {
-    if (days === submission.duration_days) {
-      setDurationPreview(submission.duration_days)
-      return
-    }
+    if (days === duration || saving) return
+    const date = anchor === 'start' ? fromDay(toDay(displayedDate) + days - duration) : displayedDate
+    setPending({ date, duration: days })
     setSaving(true)
     try {
       await onResizeDuration(submission_id, days, anchor)
-      setDurationPreview(days)
     } catch {
-      setDurationPreview(submission.duration_days)
+      setPending(pending)
     } finally {
       setSaving(false)
     }
-  }
-
-  function handlePointerDown(event: PointerEvent<HTMLSpanElement>, anchor: DurationAnchor) {
-    if (event.button !== 0 || saving) return
-    event.preventDefault()
-    event.stopPropagation()
-    event.currentTarget.setPointerCapture(event.pointerId)
-    drag.current = { x: event.clientX, duration, anchor }
-    setResizeAnchor(anchor)
-  }
-
-  function handlePointerMove(event: PointerEvent<HTMLSpanElement>) {
-    if (!event.currentTarget.hasPointerCapture(event.pointerId) || !drag.current) return
-    event.stopPropagation()
-    const direction = drag.current.anchor === 'start' ? 1 : -1
-    const change = direction * Math.round((event.clientX - drag.current.x) / props.dayWidth)
-    setDurationPreview(Math.max(1, Math.min(365, drag.current.duration + change)))
-  }
-
-  function handlePointerUp(event: PointerEvent<HTMLSpanElement>) {
-    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
-    event.stopPropagation()
-    const next = previewRef.current ?? duration
-    const anchor = drag.current?.anchor ?? 'start'
-    drag.current = undefined
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    }
-    void saveDuration(next, anchor)
-  }
-
-  function handlePointerCancel(event: PointerEvent<HTMLSpanElement>) {
-    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
-    drag.current = undefined
-    setDurationPreview(submission.duration_days)
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLSpanElement>, anchor: DurationAnchor) {
@@ -143,32 +91,48 @@ export function TimelineCard(props: Props) {
     void saveDuration(Math.max(1, Math.min(365, duration + change)), anchor)
   }
 
+  const { card, bind, drag: moveDrag, suppressClick } = useTimelineDrag({
+    dayWidth: props.dayWidth,
+    date: displayedDate,
+    duration,
+    top: props.top,
+    bounds: props.bounds,
+    saving,
+    onStart: hideTip,
+    onResize: saveDuration,
+    onDropTop: (top) => props.onMoveTop(submission_id, top),
+    onDropDate(date) {
+      setPending({ date, duration })
+      setSaving(true)
+      void onMoveDate(submission_id, date)
+        .catch(() => setPending(pending))
+        .finally(() => setSaving(false))
+    },
+  })
+
   return (
     <div
+      ref={card}
+      data-submission-id={submission_id}
       className={[
         'tl-card',
         `status-${status.toLowerCase()}`,
         additional_cost && 'has-extra-charges',
-        submission.submission_date < todayIso() && 'is-past',
+        displayedDate < props.today && 'is-past',
         selected && 'selected',
         highlight && 'highlight',
+        props.top - props.bounds.min < 34 && 'label-below',
       ]
         .filter(Boolean)
         .join(' ')}
       style={{
-        ...props.style,
-        left:
-          (typeof props.style.left === 'number' ? props.style.left : 0) +
-          previewDateOffset * props.dayWidth +
-          resizeLeftShift,
-        width,
+        left: props.left + startShift * props.dayWidth,
+        top: props.top,
+        height: props.height,
+        width: `var(--drag-width, ${width}px)`,
       }}
       title={label}
-      onContextMenu={(event) => {
-        event.preventDefault()
-        event.stopPropagation()
-        setContextMenu({ x: event.clientX, y: event.clientY })
-      }}
+      onContextMenu={(event) => props.onMenu(event, submission)}
       onMouseEnter={showTip}
       onMouseLeave={hideTip}
       onFocus={showTip}
@@ -176,53 +140,13 @@ export function TimelineCard(props: Props) {
     >
       <button
         type="button"
-        className={`tl-card-open${previewDateOffset ? ' is-moving' : ''}`}
+        className="tl-card-open"
+        style={{ maxWidth: props.labelWidth }}
         aria-label={label}
-        title={`${label}. Drag to move the date; use either edge to change duration.`}
-        onPointerDown={(event) => {
-          if (event.button !== 0 || saving) return
-          event.preventDefault()
-          event.stopPropagation()
-          event.currentTarget.setPointerCapture(event.pointerId)
-          moveDrag.current = { x: event.clientX }
-          moveOffset.current = 0
-          hideTip()
-        }}
-        onPointerMove={(event) => {
-          if (!event.currentTarget.hasPointerCapture(event.pointerId) || !moveDrag.current) return
-          event.stopPropagation()
-          const offset = Math.round((event.clientX - moveDrag.current.x) / props.dayWidth)
-          moveOffset.current = offset
-          setPreviewDateOffset(offset)
-        }}
-        onPointerUp={(event) => {
-          if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
-          event.stopPropagation()
-          const offset = moveOffset.current
-          moveDrag.current = undefined
-          if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-            event.currentTarget.releasePointerCapture(event.pointerId)
-          }
-          if (offset !== 0) {
-            suppressClick.current = true
-            window.setTimeout(() => { suppressClick.current = false }, 0)
-            const date = fromDay(toDay(submission.submission_date) + offset)
-            setSaving(true)
-            void onMoveDate(submission_id, date).catch(() => {}).finally(() => {
-              setPreviewDateOffset(0)
-              moveOffset.current = 0
-              setSaving(false)
-            })
-          }
-        }}
-        onPointerCancel={(event) => {
-          if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
-          moveDrag.current = undefined
-          moveOffset.current = 0
-          setPreviewDateOffset(0)
-        }}
-        onClick={() => {
-          if (suppressClick.current) return
+        title={`${label}. Drag up or down to arrange within this project. Drag horizontally to change the date.`}
+        {...bind('move')}
+        onClick={(event) => {
+          if (event.detail && suppressClick.current) return
           hideTip()
           onOpen(submission_id)
         }}
@@ -242,10 +166,7 @@ export function TimelineCard(props: Props) {
         aria-valuenow={duration}
         aria-valuetext={plural(duration, 'day')}
         title={`${durationLabel}; drag or use arrow keys to resize`}
-        onPointerDown={(event) => handlePointerDown(event, 'start')}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerCancel}
+        {...bind('start')}
         onKeyDown={(event) => handleKeyDown(event, 'start')}
       />
       <span
@@ -258,62 +179,9 @@ export function TimelineCard(props: Props) {
         aria-valuenow={duration}
         aria-valuetext={plural(duration, 'day')}
         title={`${durationLabel}; drag or use arrow keys to resize the start`}
-        onPointerDown={(event) => handlePointerDown(event, 'end')}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerCancel}
+        {...bind('end')}
         onKeyDown={(event) => handleKeyDown(event, 'end')}
       />
-      {contextMenu && (
-        createPortal(
-          <>
-            <button
-              type="button"
-              className="tl-context-dismiss"
-              aria-label="Close submission menu"
-              onClick={(event) => {
-                event.stopPropagation()
-                setContextMenu(undefined)
-              }}
-              onContextMenu={(event) => event.preventDefault()}
-            />
-          <div
-            className="tl-context-menu"
-            role="menu"
-            style={{ left: contextMenu.x, top: contextMenu.y }}
-            onClick={(event) => event.stopPropagation()}
-            onContextMenu={(event) => event.preventDefault()}
-          >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setContextMenu(undefined)
-                void onDuplicate(submission_id)
-              }}
-            >
-              <Icon name="copy" />
-              Duplicate
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="danger"
-              onClick={() => {
-                setContextMenu(undefined)
-                if (window.confirm(`Delete submission #${versand_nr}? Later submissions will be renumbered.`)) {
-                  void onDelete(submission_id)
-                }
-              }}
-            >
-              <Icon name="trash" />
-              Delete
-            </button>
-          </div>
-          </>,
-          document.body,
-        )
-      )}
     </div>
   )
 }

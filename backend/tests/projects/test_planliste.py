@@ -34,8 +34,17 @@ def test_sample_drawings(sample: Planliste) -> None:
 
     assert Counter(d.section for d in sample.drawings).keys() == {"R(021)01.1", "R(021)01.2", "R(021)02-07"}
     assert not set(range(214, 224)) & {d.excel_row for d in sample.drawings}
-    # Dòng tiêu đề lặp lại (119) và các dòng có tên nhưng không có mã (214-223)
-    assert [row.excel_row for row in sample.skipped_rows] == [119, *range(214, 224)]
+    # Dòng ẩn trong Excel (27) bị bỏ qua; tiêu đề lặp liền nhau (214-223) chỉ giữ một dòng
+    assert sample.skipped_rows == []
+    assert [(section.excel_row, section.name) for section in sample.sections] == [
+        (25, "BEWEHRUNGSPLÄNE"),
+        (29, "Haltestelle Barmbek Nord"),
+        (30, "R(021)01.1"),
+        (119, "Haltestelle Barmbek Nord"),
+        (120, "R(021)01.2"),
+        (214, "Bewehrung Block R(021)01.2"),
+        (225, "R(021)02-07"),
+    ]
 
 
 def test_sample_sends(sample: Planliste) -> None:
@@ -58,7 +67,13 @@ def test_small_file() -> None:
         ("CODE-1", 32, "R(1)01.1"),
         ("CODE-2", 35, "R(1)01.2"),
     ]
-    assert [(row.excel_row, row.text) for row in result.skipped_rows] == [(33, "Ghi chú không có mã")]
+    # Dòng chữ không có mã ở cột A trở thành dòng tiêu đề, không còn bị bỏ qua
+    assert [(row.excel_row, row.name) for row in result.sections] == [
+        (30, "R(1)01.1"),
+        (33, "Ghi chú không có mã"),
+        (34, "R(1)01.2"),
+    ]
+    assert result.skipped_rows == []
     assert [(send.versand_nr, send.items) for send in result.sends] == [(1, [Item(32, "0")]), (2, [])]
     assert result.warnings == []
 

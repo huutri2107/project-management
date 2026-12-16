@@ -79,7 +79,7 @@ export function ProjectList({ projects, onDeleted }: Props) {
               to={`/du-an/${encodeURIComponent(project.project_id)}/bang`}
             >
               <Icon name="table" />
-              View sheet
+              Edit Planliste
             </Link>
             <button
               type="button"

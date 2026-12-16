@@ -11,8 +11,9 @@ import shutil
 import signal
 import subprocess
 import tempfile
-from collections import defaultdict
+from collections import defaultdict, deque
 from contextlib import suppress
+from copy import copy
 from datetime import date, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -22,11 +23,12 @@ from zipfile import ZipFile
 from fastapi import HTTPException
 from openpyxl import load_workbook
 from openpyxl.styles import PatternFill
-from openpyxl.utils import column_index_from_string
+from openpyxl.utils import column_index_from_string, get_column_letter
 
 from app.core.db import Connection
 from app.projects import (
     FIRST_DRAWING_ROW,
+    FIRST_SECTION_ROW,
     FIRST_SEND_COLUMN,
     LAST_SEND_COLUMN,
     SEND_CODES,
@@ -222,6 +224,182 @@ def export_monthly_planliste_xlsx(
     return f"{project_id}_Planliste_{month_start:%Y-%m}.{extension}", output.getvalue()
 
 
+def export_project_planliste_xlsx(conn: Connection, project_id: str) -> tuple[str, bytes]:
+    """Xuất lại file Planliste theo đúng mẫu Excel đã nạp, với nội dung hiện tại của sheet.
+
+    Giữ định dạng, công thức và macro của file mẫu; phần dòng tiêu đề nhóm và bản vẽ
+    được dựng lại theo đúng thứ tự, tên và mã đang có trong app.
+    """
+    project = conn.execute(
+        "SELECT 1 FROM projects WHERE project_id = %s", (project_id,)
+    ).fetchone()
+    if project is None:
+        raise HTTPException(404, f"Project {project_id} was not found.")
+
+    template = template_file(project_id)
+    if not template.is_file():
+        raise HTTPException(409, f"The original Excel file of project {project_id} was not found on the server.")
+
+    sections = conn.execute(
+        "SELECT section_id, name, sort_order FROM drawing_sections"
+        " WHERE project_id = %s ORDER BY sort_order, section_id",
+        (project_id,),
+    ).fetchall()
+    drawings = conn.execute(
+        "SELECT drawing_id, drawing_code, drawing_name, sort_order FROM drawings"
+        " WHERE project_id = %s ORDER BY sort_order, drawing_id",
+        (project_id,),
+    ).fetchall()
+    sends = conn.execute(
+        "SELECT versand_nr, submission_date, status, format, channel FROM submissions"
+        " WHERE project_id = %s ORDER BY versand_nr",
+        (project_id,),
+    ).fetchall()
+    items = conn.execute(
+        "SELECT s.versand_nr, s.status, d.drawing_code, i.revision_index"
+        " FROM submission_items i"
+        " JOIN submissions s ON s.submission_id = i.submission_id"
+        " JOIN drawings d ON d.drawing_id = i.drawing_id"
+        " WHERE s.project_id = %s"
+        " ORDER BY s.versand_nr, d.drawing_id",
+        (project_id,),
+    ).fetchall()
+
+    template_bytes = template.read_bytes()
+    with ZipFile(BytesIO(template_bytes)) as archive:
+        is_macro_enabled = "xl/vbaProject.bin" in archive.namelist()
+    workbook = load_workbook(BytesIO(template_bytes), keep_vba=is_macro_enabled)
+    sheet = workbook[SHEET_NAME]
+    drawing_rows = _fill_sheet_from_database(sheet, sections, drawings)
+    for row, column, value in send_cells(sends, items, drawing_rows):
+        sheet.cell(row=row, column=column, value=value)
+
+    output = BytesIO()
+    workbook.save(output)
+    extension = "xlsm" if is_macro_enabled else "xlsx"
+    return f"{project_id}_Planliste.{extension}", output.getvalue()
+
+
+def _fill_sheet_from_database(
+    sheet: Any,
+    sections: list[dict[str, Any]],
+    drawings: list[dict[str, Any]],
+) -> dict[str, int]:
+    """Dựng lại vùng dòng dữ liệu của sheet theo đúng thứ tự trong database.
+
+    Trả về {drawing_code: số dòng} để điền các cột gửi. Mỗi dòng mới mượn định dạng
+    của dòng gốc cùng loại (tiêu đề hoặc bản vẽ) trong file mẫu.
+    """
+    styles: dict[int, list[Any]] = {}
+    heights: dict[int, float | None] = {}
+    outlines: dict[int, int] = {}
+    sizes: dict[int, Any] = {}
+    kinds: dict[int, str] = {}
+    section_rows: defaultdict[str, list[int]] = defaultdict(list)
+    drawing_rows_by_code: dict[str, int] = {}
+
+    for row in range(FIRST_SECTION_ROW, sheet.max_row + 1):
+        if sheet.row_dimensions[row].hidden:
+            continue
+        name = sheet.cell(row, 1).value
+        code = sheet.cell(row, 3).value
+        if isinstance(code, str) and code.startswith("="):
+            continue  # dòng công thức đếm bản vẽ
+        if name is None and code is None:
+            continue
+        if code is None:
+            kind = "section"
+            name = str(name).strip()
+            if name:
+                section_rows[name].append(row)
+        else:
+            kind = "drawing"
+            drawing_rows_by_code.setdefault(str(code).strip(), row)
+            sizes[row] = sheet.cell(row, 6).value or "A0"
+        kinds[row] = kind
+        styles[row] = [
+            copy(sheet.cell(row, column)._style)
+            for column in range(1, LAST_SEND_COLUMN + 1)
+        ]
+        heights[row] = sheet.row_dimensions[row].height
+        outlines[row] = sheet.row_dimensions[row].outlineLevel
+
+    ordered_sections = [row for row, kind in kinds.items() if kind == "section"]
+    ordered_drawings = [row for row, kind in kinds.items() if kind == "drawing"]
+    canonical_section = (
+        ordered_sections[1]
+        if len(ordered_sections) > 1
+        else (ordered_sections[0] if ordered_sections else None)
+    )
+    canonical_drawing = ordered_drawings[0] if ordered_drawings else None
+
+    queues = {name: deque(rows) for name, rows in section_rows.items()}
+    desired: list[tuple[str, dict[str, Any], int | None]] = []
+    sheet_rows = [
+        (section["sort_order"], 0, section["section_id"], "section", section)
+        for section in sections
+    ] + [
+        (drawing["sort_order"], 1, drawing["drawing_id"], "drawing", drawing)
+        for drawing in drawings
+    ]
+    sheet_rows.sort(key=lambda item: item[:3])
+    for _, _, _, kind, data in sheet_rows:
+        if kind == "section":
+            queue = queues.get(data["name"])
+            source = queue.popleft() if queue else canonical_section
+        else:
+            source = drawing_rows_by_code.get(data["drawing_code"], canonical_drawing)
+        desired.append((kind, data, source))
+
+    start_row = min(styles) if styles else FIRST_SECTION_ROW
+    old_end = max(styles) if styles else start_row - 1
+    new_end = start_row + len(desired) - 1 if desired else start_row - 1
+    clear_end = max(old_end, new_end)
+
+    # Xoá nội dung cũ của vùng dữ liệu (giữ định dạng của template để dùng lại)
+    for row in range(start_row, clear_end + 1):
+        for column in range(1, LAST_SEND_COLUMN + 1):
+            sheet.cell(row, column).value = None
+
+    last_send_letter = get_column_letter(LAST_SEND_COLUMN)
+    drawing_rows: dict[str, int] = {}
+    for offset, (kind, data, source) in enumerate(desired):
+        row = start_row + offset
+        if source is not None:
+            for column in range(1, LAST_SEND_COLUMN + 1):
+                sheet.cell(row, column)._style = copy(styles[source][column - 1])
+            sheet.row_dimensions[row].height = heights[source]
+            sheet.row_dimensions[row].outlineLevel = outlines[source]
+        sheet.row_dimensions[row].hidden = False
+        if kind == "section":
+            sheet.cell(row, 1).value = data["name"]
+        else:
+            sheet.cell(row, 1).value = data["drawing_name"]
+            sheet.cell(row, 3).value = data["drawing_code"]
+            sheet.cell(row, 4).value = (
+                f'=IFERROR(LOOKUP(2,1/($G{row}:${last_send_letter}{row}<>""),'
+                f'$G{row}:${last_send_letter}{row}),"")'
+            )
+            if source is not None and source in sizes:
+                sheet.cell(row, 6).value = sizes[source]
+            else:
+                sheet.cell(row, 6).value = "A0"
+            drawing_rows[data["drawing_code"]] = row
+
+    # Xoá các cột gửi cũ trước khi điền lịch sử hiện tại
+    for row in (6, 7, 8, 9, 15, 16, 17):
+        for column in range(FIRST_SEND_COLUMN, LAST_SEND_COLUMN + 1):
+            sheet.cell(row, column).value = None
+
+    # Cập nhật dòng công thức đếm bản vẽ phía dưới, nếu template có
+    for row in range(clear_end + 1, sheet.max_row + 1):
+        value = sheet.cell(row, 3).value
+        if isinstance(value, str) and value.startswith("=COUNTA(C"):
+            sheet.cell(row, 3).value = f"=COUNTA(C{start_row}:C{max(new_end, start_row)})"
+
+    return drawing_rows
+
+
 def send_cells(
     sends: list[dict[str, Any]], items: list[dict[str, Any]], drawing_rows: dict[str, int]
 ) -> list[Cell]:
@@ -284,17 +462,17 @@ def _render(template: Path, job: dict[str, Any]) -> bytes:
         output = work / "planliste.pdf"
         job_file = work / "job.json"
         job_file.write_text(json.dumps(job | {"source": str(source), "output": str(output)}), encoding="utf-8")
-        _run_render_script(job_file)
+        run_render_script(job_file)
         return output.read_bytes()
 
 
-def _run_render_script(job_file: Path) -> None:
+def run_render_script(job_file: Path, script: Path = RENDER_SCRIPT) -> None:
     # Môi trường tối thiểu: LibreOffice mở file do người dùng tải lên, không được thấy DATABASE_URL.
     # HOME và TMPDIR trỏ vào thư mục tạm để mọi file LibreOffice sinh ra đều bị xoá.
     work = str(job_file.parent)
     env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": work, "TMPDIR": work}
     with subprocess.Popen(
-        [SYSTEM_PYTHON, "-I", str(RENDER_SCRIPT), str(job_file)],
+        [SYSTEM_PYTHON, "-I", str(script), str(job_file)],
         env=env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
@@ -303,12 +481,14 @@ def _run_render_script(job_file: Path) -> None:
         try:
             _, stderr = process.communicate(timeout=RENDER_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
-            logger.error("PDF export took more than %s seconds", RENDER_TIMEOUT_SECONDS)
-            raise HTTPException(504, "PDF export timed out. Please try again.") from None
+            logger.error("File export took more than %s seconds", RENDER_TIMEOUT_SECONDS)
+            raise HTTPException(504, "File export timed out. Please try again.") from None
         finally:
             # Dọn soffice còn sót khi script lỗi hoặc quá giờ
             with suppress(ProcessLookupError):
                 os.killpg(process.pid, signal.SIGKILL)
     if process.returncode != 0:
-        logger.error("PDF export failed (code %s): %s", process.returncode, stderr.decode(errors="replace")[-4000:])
+        logger.error("File export failed (code %s): %s", process.returncode, stderr.decode(errors="replace")[-4000:])
+        if script != RENDER_SCRIPT:
+            raise HTTPException(500, "Could not generate the bill from the hours file.")
         raise HTTPException(500, "Could not create the PDF from the project's Excel file.")

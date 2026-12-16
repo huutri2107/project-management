@@ -10,8 +10,9 @@ from app.core.migrate import run_migrations
 
 # Database chỉ có đúng các cột này
 COLUMNS = {
-    "projects": {"project_id", "project_name", "start_date", "recipient"},
-    "drawings": {"drawing_id", "project_id", "drawing_code", "drawing_name", "section"},
+    "projects": {"project_id", "project_name", "start_date", "recipient", "created_at", "sections_seeded"},
+    "drawings": {"drawing_id", "project_id", "drawing_code", "drawing_name", "section", "sort_order"},
+    "drawing_sections": {"section_id", "project_id", "name", "sort_order"},
     "submissions": {
         "submission_id", "project_id", "versand_nr", "submission_date", "duration_days", "status", "format",
         "channel", "additional_cost", "overtime", "subject", "team_id", "overtime_hours", "extra_charge_id",
@@ -92,6 +93,9 @@ def test_empty_database(empty_database: str) -> None:
         "012_unbounded_overtime_hours.sql",
         "013_extra_charge_id.sql",
         "014_collecting_hours_rls.sql",
+        "015_project_created_at.sql",
+        "016_drawing_sort_order.sql",
+        "017_drawing_sections.sql",
     ]
     assert run_migrations() == []
 

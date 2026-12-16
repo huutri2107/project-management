@@ -1,15 +1,17 @@
-import { useMemo, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { useCallback, useMemo, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { Link } from 'react-router'
 
 import type { Project } from '../../projects'
 import type { Submission } from '../../submissions'
 import type { DurationAnchor } from '../../submissions/api/submissions'
-import { toDay } from '../../../shared/lib/dates'
+import { fromDay, toDay } from '../../../shared/lib/dates'
 import { Icon } from '../../../shared/components/Icon'
 import { CardTooltip, type Tip } from './CardTooltip'
 import { dayRange, monthSegments, type Zoom } from './layout'
+import { TimelineMenu, type MenuTarget, type OpenTimelineMenu } from './TimelineMenu'
+import type { TimelineVisibility } from './useTimelineVisibility'
 import { TimelineHeader } from './TimelineHeader'
-import { TimelineRow, type HoverDay } from './TimelineRow'
+import { TimelineRow } from './TimelineRow'
 import { useTimelineScroll, type TimelineHandle } from './useTimelineScroll'
 
 interface Props {
@@ -21,6 +23,7 @@ interface Props {
   /** Mỗi dự án đang xem là một hàng */
   projects: Project[]
   submissions: Submission[]
+  visibility: TimelineVisibility
   initialDate?: string
   selectedId?: number
   highlightId?: number
@@ -47,10 +50,15 @@ export function Timeline(props: Props) {
   })
   const byProject = useMemo(() => Map.groupBy(submissions, (s) => s.project_id), [submissions])
   const months = useMemo(() => monthSegments(first, count).slice(1), [first, count])
-  /** Ô dưới con trỏ, để vẽ mốc mờ "tạo lần gửi" */
-  const [hover, setHover] = useState<HoverDay>()
   const [tip, setTip] = useState<Tip>()
   const todayDay = toDay(today)
+  const [menu, setMenu] = useState<MenuTarget>()
+  const openMenu = useCallback<OpenTimelineMenu>((event, submission) => {
+    event.preventDefault()
+    event.stopPropagation()
+    setTip(undefined)
+    setMenu({ x: event.clientX, y: event.clientY, submission })
+  }, [])
 
   return (
     <section className={`tl panel zoom-${zoom}`}>
@@ -58,11 +66,25 @@ export function Timeline(props: Props) {
         <div
           ref={scroller}
           className="tl-scroll"
+          onContextMenu={(event) => {
+            const track = (event.target as Element).closest<HTMLElement>('.tl-track, .tl-days')
+            if (!track || !onPickDay) return
+            event.preventDefault()
+            const column = Math.floor((event.clientX - track.getBoundingClientRect().left) / dayWidth)
+            if (column < 0 || column >= count) return
+            const date = fromDay(first + column)
+            const projectId = track.dataset.projectId
+            setTip(undefined)
+            setMenu({
+              x: event.clientX,
+              y: event.clientY,
+              onNew: () => onPickDay(date, projectId),
+            })
+          }}
           tabIndex={0}
           aria-label="Submission timeline, scrolls horizontally by date"
           onScroll={(event) => {
             onScroll(event)
-            setHover(undefined)
             setTip(undefined)
           }}
         >
@@ -83,14 +105,13 @@ export function Timeline(props: Props) {
                 count={count}
                 dayWidth={dayWidth}
                 todayDay={todayDay}
-                hoverDay={hover?.day}
-                onPickDay={onPickDay}
               />
               {projects.map((project) => (
                 <TimelineRow
                   key={project.project_id}
                   project={project}
                   submissions={byProject.get(project.project_id) ?? []}
+                  hiddenIds={props.visibility.hidden}
                   zoom={zoom}
                   first={first}
                   count={count}
@@ -98,15 +119,12 @@ export function Timeline(props: Props) {
                   months={months}
                   selectedId={props.selectedId}
                   highlightId={props.highlightId}
-                  hover={hover?.projectId === project.project_id ? hover : undefined}
-                  onHover={setHover}
                   onTip={setTip}
                   onOpen={props.onOpen}
                   onResizeDuration={props.onResizeDuration}
                   onMoveDate={props.onMoveDate}
-                  onDuplicate={props.onDuplicate}
-                  onDelete={props.onDelete}
-                  onPickDay={(date, projectId) => onPickDay?.(date, projectId)}
+                  today={today}
+                  onMenu={openMenu}
                 />
               ))}
               <div className="tl-row tl-fill">
@@ -141,11 +159,21 @@ export function Timeline(props: Props) {
       <footer className="tl-legend">
         {projects.length > 0 && (
           <p>
-            Drag a bar to move it; drag either edge to change its duration. Click an empty cell to create a submission.
+            Right-click an empty cell and choose New. Drag a bar to move it or drag an edge to resize.
           </p>
         )}
       </footer>
-      {tip && <CardTooltip tip={tip} />}
+      {tip && !menu && <CardTooltip tip={tip} />}
+      {menu && (
+        <TimelineMenu
+          target={menu}
+          today={today}
+          visibility={props.visibility}
+          onClose={() => setMenu(undefined)}
+          onDuplicate={props.onDuplicate}
+          onDelete={props.onDelete}
+        />
+      )}
     </section>
   )
 }

@@ -1,5 +1,6 @@
 """Kiểu dữ liệu vào/ra của API lần gửi (task 04)."""
 
+import re
 from datetime import date
 from typing import Annotated, Literal
 
@@ -65,6 +66,21 @@ class SubmissionItem(BaseModel):
     submission_id: int
     drawing_id: int
     revision_index: str
+
+
+class SubmissionItemUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Cùng quy tắc với CHECK constraint của submission_items
+    revision_index: str
+
+    @field_validator("revision_index")
+    @classmethod
+    def valid_index(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not re.fullmatch(r"0|[1-9][0-9]*|[a-z]+", value):
+            raise ValueError("Index must be 0, a number without leading zeros, or lowercase letters.")
+        return value
 
 
 class SubmissionCreate(BaseModel):

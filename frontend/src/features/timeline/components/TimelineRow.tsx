@@ -1,22 +1,19 @@
-import { useMemo, type MouseEvent } from 'react'
+import { memo, useMemo } from 'react'
 
 import { MonthlyPlanlisteExport, type Project } from '../../projects'
 import type { Submission } from '../../submissions'
 import type { DurationAnchor } from '../../submissions/api/submissions'
-import { formatDate, fromDay } from '../../../shared/lib/dates'
 import { Icon } from '../../../shared/components/Icon'
 import type { Tip } from './CardTooltip'
-import { freeTop, placeCards, ROW_MAX_HEIGHT, ZOOMS, type monthSegments, type Zoom } from './layout'
+import { placeCards, ROW_MAX_HEIGHT, ZOOMS, type monthSegments, type Zoom } from './layout'
+import type { OpenTimelineMenu } from './TimelineMenu'
 import { TimelineCard } from './TimelineCard'
-
-export interface HoverDay {
-  projectId: string
-  day: number
-}
+import { useTimelinePositions } from './useTimelinePositions'
 
 interface Props {
   project: Project
   submissions: Submission[]
+  hiddenIds: ReadonlySet<number>
   zoom: Zoom
   first: number
   count: number
@@ -24,35 +21,36 @@ interface Props {
   months: ReturnType<typeof monthSegments>
   selectedId?: number
   highlightId?: number
-  hover?: HoverDay
-  onHover: (hover: HoverDay | undefined) => void
   onTip: (tip: Tip | undefined) => void
   onOpen: (id: number) => void
   onResizeDuration: (id: number, durationDays: number, anchor: DurationAnchor) => Promise<void>
   onMoveDate: (id: number, submissionDate: string) => Promise<void>
-  onDuplicate: (id: number) => Promise<void>
-  onDelete: (id: number) => Promise<void>
-  onPickDay: (date: string, projectId: string) => void
+  today: string
+  onMenu: OpenTimelineMenu
 }
 
 /** Hàng của một dự án: tên dính bên trái, các thanh thời lượng xếp tầng trên lưới ngày. */
-export function TimelineRow(props: Props) {
-  const { project, submissions, zoom, first, count, dayWidth, hover, onHover, onTip } = props
+export const TimelineRow = memo(function TimelineRow(props: Props) {
+  const { project, submissions, zoom, first, count, dayWidth, onTip } = props
   const { cards, height, rowHeight } = useMemo(
     () => placeCards(submissions, first, dayWidth, zoom),
     [submissions, first, dayWidth, zoom],
   )
+  // Xếp tầng trước khi ẩn để giữ nguyên vị trí các thanh và chiều cao từng hàng.
+  const { track, placed, saveTop, bounds } = useTimelinePositions(project.project_id, cards, height, zoom)
+  const visibleCards = useMemo(
+    () => placed.filter(({ submission }) => !props.hiddenIds.has(submission.submission_id)),
+    [placed, props.hiddenIds],
+  )
   const { cardHeight } = ZOOMS[zoom]
-  const width = Math.max(8, dayWidth - 4)
-  const ghostLeft = hover ? (hover.day - first) * dayWidth + 2 : 0
-
-  /** Ô dưới con trỏ; undefined nếu đang ở trên một mốc. */
-  function pointer(event: MouseEvent<HTMLDivElement>): HoverDay | undefined {
-    if ((event.target as Element).closest('.tl-card')) return undefined
-    const box = event.currentTarget.getBoundingClientRect()
-    const day = first + Math.floor((event.clientX - box.left) / dayWidth)
-    return { projectId: project.project_id, day }
-  }
+  // A manual move can put two long labels on the same line.
+  const labelWidths = useMemo(() => visibleCards.map((card, index) => {
+    for (let i = index + 1; i < visibleCards.length; i++) {
+      const next = visibleCards[i]
+      if (Math.abs(next.top - card.top) < cardHeight) return next.left - card.left - 3
+    }
+    return undefined
+  }), [visibleCards, cardHeight])
 
   return (
     <div
@@ -70,60 +68,38 @@ export function TimelineRow(props: Props) {
         </div>
       </div>
       <div
+        ref={track}
         className="tl-track"
         style={{ width: count * dayWidth }}
-        onMouseMove={(event) => onHover(pointer(event))}
-        onMouseLeave={() => onHover(undefined)}
-        onClick={(event) => {
-          const at = pointer(event)
-          if (at) props.onPickDay(fromDay(at.day), project.project_id)
-        }}
+        data-project-id={project.project_id}
       >
         {props.months.map((month) => (
           <div key={month.key} className="tl-month-line" style={{ left: month.start * dayWidth }} />
         ))}
-        {hover && (
-          <div
-            className="tl-hover"
-            style={{ left: (hover.day - first) * dayWidth, width: dayWidth }}
-          />
-        )}
-
         <div className="tl-lanes" style={{ height }}>
-          {cards.map(({ submission, left, top, width }) => (
+          {visibleCards.map((card, index) => (
             <TimelineCard
-              key={submission.submission_id}
-              submission={submission}
-              style={{ left, top, width, height: cardHeight }}
-              selected={submission.submission_id === props.selectedId}
-              highlight={submission.submission_id === props.highlightId}
+              key={card.submission.submission_id}
+              submission={card.submission}
+              left={card.left}
+              top={card.top}
+              height={cardHeight}
+              bounds={bounds}
+              labelWidth={labelWidths[index]}
+              onMoveTop={saveTop}
+              selected={card.submission.submission_id === props.selectedId}
+              highlight={card.submission.submission_id === props.highlightId}
               dayWidth={dayWidth}
               onOpen={props.onOpen}
               onResizeDuration={props.onResizeDuration}
               onMoveDate={props.onMoveDate}
-              onDuplicate={props.onDuplicate}
-              onDelete={props.onDelete}
+              today={props.today}
+              onMenu={props.onMenu}
               onTip={onTip}
             />
           ))}
-
-          {hover && (
-            <div
-              className="tl-ghost"
-              aria-hidden="true"
-              style={{
-                left: ghostLeft,
-                top: freeTop(cards, ghostLeft, width, zoom),
-                width,
-                height: cardHeight,
-              }}
-            >
-              <Icon name="plus" />
-              {zoom !== 'quarter' && <span>{formatDate(fromDay(hover.day)).slice(0, 6)}</span>}
-            </div>
-          )}
         </div>
       </div>
     </div>
   )
-}
+})

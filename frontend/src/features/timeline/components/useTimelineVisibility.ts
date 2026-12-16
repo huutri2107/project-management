@@ -1,0 +1,44 @@
+import { useMemo, useState } from 'react'
+
+import type { Submission } from '../../submissions'
+
+const STORAGE_KEY = 'timeline.hiddenSubmissions'
+
+function readHidden(): Set<number> {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
+    if (Array.isArray(ids)) return new Set(ids.filter(Number.isSafeInteger))
+  } catch {
+    // Storage may be disabled or contain an invalid preference.
+  }
+  return new Set()
+}
+
+export function useTimelineVisibility(submissions: Submission[], today: string) {
+  const [saved, setSaved] = useState(readHidden)
+  // Use the entire workspace, including projects outside the current filters.
+  const past = useMemo(
+    () => submissions.filter((s) => s.submission_date < today).map((s) => s.submission_id),
+    [submissions, today],
+  )
+  const hidden = useMemo(() => new Set(past.filter((id) => saved.has(id))), [past, saved])
+
+  function save(ids: Set<number>) {
+    setSaved(ids)
+    try {
+      if (ids.size) localStorage.setItem(STORAGE_KEY, JSON.stringify([...ids]))
+      else localStorage.removeItem(STORAGE_KEY)
+    } catch {
+      // Visibility still works for this view when browser storage is unavailable.
+    }
+  }
+
+  return {
+    hidden,
+    hide: (id: number) => save(new Set(hidden).add(id)),
+    hideAll: () => save(new Set(past)),
+    unhide: () => save(new Set()),
+  }
+}
+
+export type TimelineVisibility = ReturnType<typeof useTimelineVisibility>

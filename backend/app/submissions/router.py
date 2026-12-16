@@ -17,6 +17,7 @@ from app.submissions.schemas import (
     SubmissionDetail,
     SubmissionDurationUpdate,
     SubmissionItem,
+    SubmissionItemUpdate,
     SubmissionUpdate,
     Team,
     TeamCreate,
@@ -89,6 +90,19 @@ def duplicate_submission(
     submission_id: Annotated[DbId, Path()], conn: DbConnection
 ) -> dict[str, Any]:
     return service.duplicate_submission(conn, submission_id)
+
+
+@router.patch(
+    "/submissions/{submission_id}/items/{drawing_id}", response_model=SubmissionItem
+)
+def update_item(
+    submission_id: Annotated[DbId, Path()],
+    drawing_id: Annotated[DbId, Path()],
+    data: SubmissionItemUpdate,
+    conn: DbConnection,
+) -> dict[str, Any]:
+    """Sửa index của một bản vẽ ngay trong lần gửi đã có."""
+    return service.update_item_index(conn, submission_id, drawing_id, data.revision_index)
 
 
 @router.delete("/submissions/{submission_id}/items/{drawing_id}", status_code=204)

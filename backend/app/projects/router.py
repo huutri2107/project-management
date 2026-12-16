@@ -17,12 +17,16 @@ from app.projects.schemas import (
     Drawing as DrawingModel,
     DrawingCreate,
     DrawingListItem,
+    DrawingMove,
     DrawingOut,
     DrawingUpdate,
     ImportPreview,
     ImportSummary,
     Project,
     ProjectDetail,
+    ProjectSection,
+    SectionCreate,
+    SectionUpdate,
 )
 
 router = APIRouter()
@@ -68,9 +72,39 @@ def update_drawing(
     return service.update_drawing(conn, drawing_id, data)
 
 
+@router.patch("/drawings/{drawing_id}/move", status_code=204, tags=["projects"])
+def move_drawing(
+    drawing_id: Annotated[DbId, Path()], data: DrawingMove, conn: DbConnection
+) -> None:
+    service.move_drawing(conn, drawing_id, data.direction)
+
+
 @router.delete("/drawings/{drawing_id}", status_code=204, tags=["projects"])
 def delete_drawing(drawing_id: Annotated[DbId, Path()], conn: DbConnection) -> None:
     service.delete_drawing(conn, drawing_id)
+
+
+@router.post(
+    "/projects/{project_id}/sections",
+    response_model=ProjectSection,
+    status_code=201,
+    tags=["projects"],
+)
+def create_section(project_id: str, data: SectionCreate, conn: DbConnection) -> dict[str, Any]:
+    """Thêm dòng tiêu đề nhóm, mặc định ở cuối sheet."""
+    return service.create_section(conn, project_id, data)
+
+
+@router.patch("/sections/{section_id}", response_model=ProjectSection, tags=["projects"])
+def update_section(
+    section_id: Annotated[DbId, Path()], data: SectionUpdate, conn: DbConnection
+) -> dict[str, Any]:
+    return service.update_section(conn, section_id, data)
+
+
+@router.delete("/sections/{section_id}", status_code=204, tags=["projects"])
+def delete_section(section_id: Annotated[DbId, Path()], conn: DbConnection) -> None:
+    service.delete_section(conn, section_id)
 
 
 def _read_upload(file: UploadFile) -> tuple[bytes, Planliste]:

@@ -9,13 +9,19 @@ from app.core.config import get_settings
 from app.core.db import DatabaseUnavailable
 from app.core.migrate import run_migrations
 from app.export import router as export_router
-from app.projects import router as projects_router
+from app.projects import (
+    backfill_drawing_sections,
+    backfill_project_created_at,
+    router as projects_router,
+)
 from app.submissions import router as submissions_router
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     run_migrations()
+    backfill_project_created_at()
+    backfill_drawing_sections()
     yield
 
 

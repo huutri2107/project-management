@@ -344,6 +344,28 @@ def delete_item(conn: Connection, submission_id: int, drawing_id: int) -> None:
             _renumber_submissions(conn, found["project_id"])
 
 
+def update_item_index(
+    conn: Connection, submission_id: int, drawing_id: int, revision_index: str
+) -> dict[str, Any]:
+    """Sửa index của một bản vẽ trong lần gửi đã có (ví dụ gõ nhầm trên sheet)."""
+    with conn.transaction():
+        found = conn.execute(
+            "SELECT project_id FROM submissions WHERE submission_id = %s", (submission_id,)
+        ).fetchone()
+        if found is None:
+            raise submission_not_found(submission_id)
+        _lock_project(conn, found["project_id"])
+        updated = conn.execute(
+            "UPDATE submission_items SET revision_index = %s"
+            " WHERE submission_id = %s AND drawing_id = %s"
+            " RETURNING submission_id, drawing_id, revision_index",
+            (revision_index, submission_id, drawing_id),
+        ).fetchone()
+        if updated is None:
+            raise HTTPException(404, f"Drawing {drawing_id} is not in submission {submission_id}.")
+        return updated
+
+
 def create_submission(conn: Connection, project_id: str, data: SubmissionCreate) -> dict[str, Any]:
     # Transaction riêng, commit ngay ở cuối khối: khoá được nhả trong chính thread đang giữ nó,
     # không phải chờ FastAPI dọn dependency.

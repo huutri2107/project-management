@@ -781,9 +781,23 @@ button.row-open {
   white-space: nowrap;
 }
 
+.collecting-hours-button.collected,
+.collecting-hours-button.collected:hover:not(:disabled) {
+  border-color: var(--status-f-text);
+  background: var(--status-f-text);
+  color: var(--color-on-accent);
+}
+
 .collecting-hours-button .icon {
   width: 0.8rem;
   height: 0.8rem;
+}
+
+.bill-export > .menu-panel {
+  left: auto;
+  right: 0;
+  width: max-content;
+  min-width: 100%;
 }
 
 .collecting-hours-error {

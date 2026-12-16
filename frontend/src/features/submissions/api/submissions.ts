@@ -188,6 +188,18 @@ export function deleteSubmissionItem(submissionId: number, drawingId: number): P
   return apiFetch<void>(`/submissions/${submissionId}/items/${drawingId}`, { method: 'DELETE' })
 }
 
+/** Sửa index của một bản vẽ trong lần gửi đã có. */
+export function updateSubmissionItem(
+  submissionId: number,
+  drawingId: number,
+  revisionIndex: string,
+): Promise<SubmissionItem> {
+  return apiFetch<SubmissionItem>(`/submissions/${submissionId}/items/${drawingId}`, {
+    method: 'PATCH',
+    json: { revision_index: revisionIndex },
+  })
+}
+
 export type PdfTarget = Pick<Submission, 'submission_id' | 'versand_nr' | 'project_id'>
 
 export function pdfFileName({ project_id, versand_nr }: PdfTarget): string {
@@ -205,6 +217,15 @@ export function xlsxFileName({ project_id, versand_nr }: PdfTarget): string {
 
 export function downloadSubmissionXlsx(target: PdfTarget): Promise<string> {
   return apiDownload(`/submissions/${target.submission_id}/xlsx`, xlsxFileName(target))
+}
+
+export type BillFormat = 'xls' | 'pdf' | 'zip'
+
+export function downloadBills(target: PdfTarget, format: BillFormat): Promise<string> {
+  return apiDownload(
+    `/submissions/${target.submission_id}/bills.${format}`,
+    `${target.project_id}_Bills.${format}`,
+  )
 }
 
 export async function uploadCollectingHours(submissionId: number, file: File): Promise<void> {

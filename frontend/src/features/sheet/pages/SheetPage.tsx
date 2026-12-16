@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 
-import { getProject } from '../../projects'
+import { downloadProjectPlanliste, getProject } from '../../projects'
 import { listProjectItems, listProjectSubmissions } from '../../submissions'
 import { ErrorMessage } from '../../../shared/components/ErrorMessage'
 import { Icon } from '../../../shared/components/Icon'
@@ -11,9 +12,12 @@ import { formatDate } from '../../../shared/lib/dates'
 import { plural } from '../../../shared/lib/text'
 import { SheetTable } from '../components/SheetTable'
 
-/** Bảng DOCUMENTLIST của một dự án như hiện tại, chỉ để xem. */
+/** Bảng DOCUMENTLIST của một dự án, sửa được trực tiếp như trên Excel. */
 export function SheetPage() {
   const projectId = useParams().projectId!
+  const [adding, setAdding] = useState(false)
+  const [printing, setPrinting] = useState(false)
+  const [printError, setPrintError] = useState<Error>()
   const { data, error, reload } = useAsync(
     (signal) =>
       Promise.all([
@@ -24,6 +28,21 @@ export function SheetPage() {
     [projectId],
   )
   const [project, submissions, items] = data ?? []
+
+  async function printPlanliste() {
+    if (printing) return
+    setPrinting(true)
+    setPrintError(undefined)
+    try {
+      await downloadProjectPlanliste(projectId)
+    } catch (caught) {
+      setPrintError(
+        caught instanceof Error ? caught : new Error('Could not download the Planliste Excel file.'),
+      )
+    } finally {
+      setPrinting(false)
+    }
+  }
 
   return (
     <div className="page-wide list-page">
@@ -43,16 +62,37 @@ export function SheetPage() {
             .join(' · ')
         }
         actions={
-          <Link className="btn" to="/du-an">
-            <Icon name="left" />
-            Projects
-          </Link>
+          <>
+            <button
+              type="button"
+              className="primary"
+              disabled={!project || printing}
+              onClick={() => void printPlanliste()}
+            >
+              {printing ? <span className="spinner" /> : <Icon name="download" />}
+              Print Planliste
+            </button>
+            <Link className="btn" to="/du-an">
+              <Icon name="left" />
+              Projects
+            </Link>
+          </>
         }
       />
       {error && <ErrorMessage error={error} onRetry={reload} />}
+      {printError && <ErrorMessage error={printError} />}
       {!data && !error && <Skeleton label="Loading the sheet…" rows={8} />}
       {project && (
-        <SheetTable drawings={project.drawings} submissions={submissions!} items={items!} />
+        <SheetTable
+          projectId={projectId}
+          drawings={project.drawings}
+          sections={project.sections}
+          submissions={submissions!}
+          items={items!}
+          adding={adding}
+          onAddingChange={setAdding}
+          onChanged={reload}
+        />
       )}
     </div>
   )

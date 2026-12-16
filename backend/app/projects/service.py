@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from psycopg.errors import UniqueViolation
 
 from app.core.db import Connection
-from app.projects.schemas import DrawingCreate, DrawingUpdate
+from app.projects.schemas import DrawingCreate, DrawingUpdate, SectionCreate, SectionUpdate
 
 _PROJECTS = """
 SELECT p.project_id, p.project_name, p.start_date, p.recipient,
@@ -22,7 +22,8 @@ FROM projects p
 
 
 def list_projects(conn: Connection) -> list[dict[str, Any]]:
-    return conn.execute(f"{_PROJECTS} ORDER BY p.project_id").fetchall()
+    # Dự án mới nằm sau dự án cũ; project_id để giữ thứ tự ổn định cho dữ liệu cũ.
+    return conn.execute(f"{_PROJECTS} ORDER BY p.created_at, p.project_id").fetchall()
 
 
 def get_project(
@@ -47,7 +48,12 @@ def get_project(
     return project | {
         "drawings": drawings_with_current_index(
             conn, project_id, before_date=before_date, before_submission_nr=before_nr
-        )
+        ),
+        "sections": conn.execute(
+            "SELECT section_id, name, sort_order FROM drawing_sections"
+            " WHERE project_id = %s ORDER BY sort_order, section_id",
+            (project_id,),
+        ).fetchall(),
     }
 
 
@@ -56,21 +62,174 @@ def require_project(conn: Connection, project_id: str) -> None:
         raise project_not_found(project_id)
 
 
+def _lock_project(conn: Connection, project_id: str) -> None:
+    """Khoá dự án trong lúc sửa thứ tự, để hai request cùng lúc không đè lên nhau."""
+    if not conn.execute(
+        "SELECT 1 FROM projects WHERE project_id = %s FOR NO KEY UPDATE", (project_id,)
+    ).fetchone():
+        raise project_not_found(project_id)
+
+
+_SHEET_ROWS = """
+    SELECT 'drawing' AS kind, drawing_id AS id, sort_order
+    FROM drawings WHERE project_id = %(project_id)s
+    UNION ALL
+    SELECT 'section', section_id, sort_order
+    FROM drawing_sections WHERE project_id = %(project_id)s
+"""
+
+
+def _normalize_sheet_order(
+    conn: Connection,
+    project_id: str,
+    *,
+    after_drawing_id: int | None = None,
+    after_section_id: int | None = None,
+) -> int | None:
+    """Đánh số lại cả bảng trong một truy vấn, chừa một chỗ nếu có dòng mốc."""
+    row = conn.execute(
+        f"""
+        WITH numbered AS (
+            SELECT kind, id, row_number() OVER (ORDER BY sort_order, kind DESC, id) AS num
+            FROM ({_SHEET_ROWS}) AS sheet
+        ), gap AS (
+            SELECT num + 1 AS position FROM numbered
+            WHERE (kind = 'drawing' AND id = %(drawing_id)s)
+               OR (kind = 'section' AND id = %(section_id)s)
+        ), positions AS (
+            SELECT kind, id, CASE WHEN num >= (SELECT position FROM gap)
+                                  THEN num + 1 ELSE num END AS new_order
+            FROM numbered
+        ), updated_drawings AS (
+            UPDATE drawings d SET sort_order = p.new_order
+            FROM positions p
+            WHERE p.kind = 'drawing' AND d.drawing_id = p.id AND d.sort_order <> p.new_order
+        ), updated_sections AS (
+            UPDATE drawing_sections s SET sort_order = p.new_order
+            FROM positions p
+            WHERE p.kind = 'section' AND s.section_id = p.id AND s.sort_order <> p.new_order
+        )
+        SELECT position FROM gap
+        """,
+        {"project_id": project_id, "drawing_id": after_drawing_id, "section_id": after_section_id},
+    ).fetchone()
+    if row is not None:
+        return row["position"]
+    if after_section_id is not None:
+        raise HTTPException(422, f"Section {after_section_id} is not in project {project_id}.")
+    if after_drawing_id is not None:
+        raise HTTPException(422, f"Drawing {after_drawing_id} is not in project {project_id}.")
+    return None
+
+
+def _last_position(conn: Connection, project_id: str) -> int:
+    return conn.execute(
+        """
+        SELECT GREATEST(
+            (SELECT COALESCE(MAX(sort_order), 0) FROM drawings WHERE project_id = %(project_id)s),
+            (SELECT COALESCE(MAX(sort_order), 0) FROM drawing_sections WHERE project_id = %(project_id)s)
+        ) AS last
+        """,
+        {"project_id": project_id},
+    ).fetchone()["last"]
+
+
+def _refresh_sections(conn: Connection, project_id: str) -> None:
+    """Bản vẽ thuộc dòng tiêu đề gần nhất phía trên nó, giống cách Excel hiển thị."""
+    conn.execute(
+        """
+        WITH assigned AS (
+            SELECT d.drawing_id, (
+                SELECT s.name
+                FROM drawing_sections s
+                WHERE s.project_id = d.project_id AND s.sort_order < d.sort_order
+                ORDER BY s.sort_order DESC
+                LIMIT 1
+            ) AS section
+            FROM drawings d
+            WHERE d.project_id = %s
+        )
+        UPDATE drawings d SET section = a.section
+        FROM assigned a
+        WHERE d.drawing_id = a.drawing_id AND d.section IS DISTINCT FROM a.section
+        """,
+        (project_id,),
+    )
+
+
 def create_drawing(conn: Connection, project_id: str, data: DrawingCreate) -> dict[str, Any]:
     try:
         with conn.transaction():
-            if not conn.execute(
-                "SELECT 1 FROM projects WHERE project_id = %s FOR NO KEY UPDATE", (project_id,)
-            ).fetchone():
-                raise project_not_found(project_id)
-            return conn.execute(
-                "INSERT INTO drawings (project_id, drawing_code, drawing_name, section)"
+            _lock_project(conn, project_id)
+            if data.after_drawing_id is None and data.after_section_id is None:
+                sort_order = _last_position(conn, project_id) + 1
+            else:
+                sort_order = _normalize_sheet_order(
+                    conn,
+                    project_id,
+                    after_drawing_id=data.after_drawing_id,
+                    after_section_id=data.after_section_id,
+                )
+            drawing_id = conn.execute(
+                "INSERT INTO drawings (project_id, drawing_code, drawing_name, sort_order)"
                 " VALUES (%s, %s, %s, %s)"
-                " RETURNING drawing_id, drawing_code, drawing_name, section",
-                (project_id, data.drawing_code, data.drawing_name, data.section),
+                " RETURNING drawing_id",
+                (project_id, data.drawing_code, data.drawing_name, sort_order),
+            ).fetchone()["drawing_id"]
+            _refresh_sections(conn, project_id)
+            return conn.execute(
+                "SELECT drawing_id, drawing_code, drawing_name, section"
+                " FROM drawings WHERE drawing_id = %s",
+                (drawing_id,),
             ).fetchone()
     except UniqueViolation:
         raise HTTPException(409, f"Drawing code '{data.drawing_code}' already exists in this project.") from None
+
+
+def move_drawing(conn: Connection, drawing_id: int, direction: str) -> None:
+    """Đổi chỗ với bản vẽ liền trước/sau trong cùng block."""
+    with conn.transaction():
+        found = conn.execute(
+            "SELECT project_id FROM drawings WHERE drawing_id = %s", (drawing_id,)
+        ).fetchone()
+        if found is None:
+            raise HTTPException(404, f"Drawing {drawing_id} was not found.")
+        project_id = found["project_id"]
+        _lock_project(conn, project_id)
+        _normalize_sheet_order(conn, project_id)
+        rows = conn.execute(
+            f"{_SHEET_ROWS} ORDER BY sort_order, kind DESC, id", {"project_id": project_id}
+        ).fetchall()
+        index = next(
+            position
+            for position, row in enumerate(rows)
+            if row["kind"] == "drawing" and row["id"] == drawing_id
+        )
+        neighbor_index = index - 1 if direction == "up" else index + 1
+        if not 0 <= neighbor_index < len(rows):
+            return
+        neighbor = rows[neighbor_index]
+        if neighbor["kind"] == "section":
+            return  # Đầu/cuối block: tiêu đề nhóm chặn việc đổi chỗ
+        current = conn.execute(
+            "SELECT sort_order, section FROM drawings WHERE drawing_id = %s", (drawing_id,)
+        ).fetchone()
+        other = conn.execute(
+            "SELECT sort_order, section FROM drawings WHERE drawing_id = %s", (neighbor["id"],)
+        ).fetchone()
+        if other["section"] != current["section"]:
+            raise HTTPException(409, "Drawings can only be moved within the same block.")
+        conn.execute(
+            "UPDATE drawings SET sort_order = CASE drawing_id WHEN %s THEN %s ELSE %s END"
+            " WHERE drawing_id IN (%s, %s)",
+            (
+                drawing_id,
+                other["sort_order"],
+                current["sort_order"],
+                drawing_id,
+                neighbor["id"],
+            ),
+        )
 
 
 def update_drawing(conn: Connection, drawing_id: int, data: DrawingUpdate) -> dict[str, Any]:
@@ -81,18 +240,61 @@ def update_drawing(conn: Connection, drawing_id: int, data: DrawingUpdate) -> di
             ).fetchone()
             if found is None:
                 raise HTTPException(404, f"Drawing {drawing_id} was not found.")
-            conn.execute(
-                "SELECT 1 FROM projects WHERE project_id = %s FOR NO KEY UPDATE",
-                (found["project_id"],),
-            )
+            _lock_project(conn, found["project_id"])
             return conn.execute(
-                "UPDATE drawings SET drawing_code = %s, drawing_name = %s, section = %s"
+                "UPDATE drawings SET drawing_code = %s, drawing_name = %s"
                 " WHERE drawing_id = %s"
                 " RETURNING drawing_id, drawing_code, drawing_name, section",
-                (data.drawing_code, data.drawing_name, data.section, drawing_id),
+                (data.drawing_code, data.drawing_name, drawing_id),
             ).fetchone()
     except UniqueViolation:
         raise HTTPException(409, f"Drawing code '{data.drawing_code}' already exists in this project.") from None
+
+
+def create_section(conn: Connection, project_id: str, data: SectionCreate) -> dict[str, Any]:
+    with conn.transaction():
+        _lock_project(conn, project_id)
+        if data.after_section_id is None:
+            position = _last_position(conn, project_id) + 1
+        else:
+            position = _normalize_sheet_order(conn, project_id, after_section_id=data.after_section_id)
+        section = conn.execute(
+            "INSERT INTO drawing_sections (project_id, name, sort_order) VALUES (%s, %s, %s)"
+            " RETURNING section_id, name, sort_order",
+            (project_id, data.name, position),
+        ).fetchone()
+        _refresh_sections(conn, project_id)
+        return section
+
+
+def update_section(conn: Connection, section_id: int, data: SectionUpdate) -> dict[str, Any]:
+    with conn.transaction():
+        found = conn.execute(
+            "SELECT project_id FROM drawing_sections WHERE section_id = %s", (section_id,)
+        ).fetchone()
+        if found is None:
+            raise HTTPException(404, f"Section {section_id} was not found.")
+        _lock_project(conn, found["project_id"])
+        section = conn.execute(
+            "UPDATE drawing_sections SET name = %s WHERE section_id = %s"
+            " RETURNING section_id, name, sort_order",
+            (data.name, section_id),
+        ).fetchone()
+        _refresh_sections(conn, found["project_id"])
+        return section
+
+
+def delete_section(conn: Connection, section_id: int) -> None:
+    """Xoá dòng tiêu đề; bản vẽ bên dưới chuyển lên tiêu đề phía trên (hoặc không có nhóm)."""
+    with conn.transaction():
+        found = conn.execute(
+            "SELECT project_id FROM drawing_sections WHERE section_id = %s", (section_id,)
+        ).fetchone()
+        if found is None:
+            raise HTTPException(404, f"Section {section_id} was not found.")
+        _lock_project(conn, found["project_id"])
+        conn.execute("DELETE FROM drawing_sections WHERE section_id = %s", (section_id,))
+        _refresh_sections(conn, found["project_id"])
 
 
 def delete_drawing(conn: Connection, drawing_id: int) -> None:
@@ -144,7 +346,7 @@ def drawings_with_current_index(
     else:
         latest_date_condition = " AND s.submission_date <= %(before_date)s" if before_date is not None else ""
     query = f"""
-    SELECT d.drawing_id, d.project_id, d.drawing_code, d.drawing_name, d.section,
+    SELECT d.drawing_id, d.project_id, d.drawing_code, d.drawing_name, d.section, d.sort_order,
            latest.revision_index AS current_index, latest.versand_nr AS last_versand_nr
     FROM drawings d
     LEFT JOIN LATERAL (
@@ -163,7 +365,7 @@ def drawings_with_current_index(
         conditions.append("d.drawing_id = ANY(%(drawing_ids)s)")
     if conditions:
         query += " WHERE " + " AND ".join(conditions)
-    query += " ORDER BY d.project_id, d.drawing_id"
+    query += " ORDER BY d.project_id, d.sort_order, d.drawing_id"
     params = {"project_id": project_id, "drawing_ids": drawing_ids}
     if before_date is not None:
         params["before_date"] = before_date

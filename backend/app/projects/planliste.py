@@ -19,15 +19,13 @@ from openpyxl.worksheet.worksheet import Worksheet
 
 SHEET_NAME = "DOCUMENTLIST"
 
-# Dòng nhóm đầu tiên nằm trên dòng bản vẽ đầu tiên
-FIRST_SECTION_ROW = 29
+# Dòng tiêu đề nhóm đầu tiên nằm trên dòng bản vẽ đầu tiên (dòng 25: BEWEHRUNGSPLÄNE)
+FIRST_SECTION_ROW = 25
 FIRST_DRAWING_ROW = 32
 # Cột gửi G -> AU
 FIRST_SEND_COLUMN = column_index_from_string("G")
 LAST_SEND_COLUMN = column_index_from_string("AU")
 
-# Mã nhóm như R(021)01.1: một từ liền, có chữ số. Dòng chữ khác không có mã là dòng bị bỏ qua.
-SECTION_PATTERN = re.compile(r"\S*\d\S*")
 REVISION_PATTERN = re.compile(r"0|[1-9]\d*|[a-z]+")
 
 # Mã ở dòng 15 / 16 / 17 và giá trị mặc định nếu ô bị để trống trong file
@@ -59,6 +57,17 @@ class Drawing:
 
 
 @dataclass(frozen=True)
+class Section:
+    """Dòng tiêu đề nhóm trong sheet: cột A có chữ, cột C trống.
+
+    Hiển thị thành một dòng riêng trong bảng trên web, sửa được như sửa một ô Excel.
+    """
+
+    excel_row: int
+    name: str
+
+
+@dataclass(frozen=True)
 class Item:
     excel_row: int
     revision_index: str
@@ -87,6 +96,8 @@ class Planliste:
     start_date: date | None
     recipient: str | None
     drawings: list[Drawing]
+    # Các dòng tiêu đề nhóm, theo thứ tự trong file, xen giữa các bản vẽ
+    sections: list[Section]
     sends: list[Send]
     skipped_rows: list[SkippedRow]
     warnings: list[str]
@@ -107,10 +118,10 @@ def read_planliste(content: bytes) -> Planliste:
     if start_date is None and _text(sheet["B4"]) is not None:
         warnings.append(f"Cell B4 (start date) is not a date ({sheet['B4'].value!r}): left empty.")
 
-    drawings, skipped_rows = _read_drawings(sheet, formula_rows)
+    drawings, sections, skipped_rows = _read_sheet(sheet, formula_rows)
     _check_unique_codes(drawings, errors)
     sends = _read_sends(sheet, drawings, errors, warnings)
-    _warn_ignored_cells(sheet, drawings, skipped_rows, warnings)
+    _warn_ignored_cells(sheet, drawings, [*sections, *skipped_rows], warnings)
 
     if errors:
         raise PlanlisteError(errors)
@@ -120,6 +131,7 @@ def read_planliste(content: bytes) -> Planliste:
         start_date=start_date,
         recipient=_text(sheet["A12"]),
         drawings=drawings,
+        sections=sections,
         sends=sends,
         skipped_rows=skipped_rows,
         warnings=warnings,
@@ -161,8 +173,11 @@ def _open(content: bytes) -> tuple[Worksheet, set[int]]:
     return workbook[SHEET_NAME], formula_rows
 
 
-def _read_drawings(sheet: Worksheet, formula_rows: set[int]) -> tuple[list[Drawing], list[SkippedRow]]:
+def _read_sheet(
+    sheet: Worksheet, formula_rows: set[int]
+) -> tuple[list[Drawing], list[Section], list[SkippedRow]]:
     drawings: list[Drawing] = []
+    sections: list[Section] = []
     skipped: list[SkippedRow] = []
     section: str | None = None
 
@@ -175,12 +190,13 @@ def _read_drawings(sheet: Worksheet, formula_rows: set[int]) -> tuple[list[Drawi
         code = _displayed_text(sheet[f"C{row}"])
 
         if code is None:
-            if name is None:
+            # Dòng có chữ ở A, không có mã: dòng tiêu đề nhóm. Dòng ẩn trong Excel thì bỏ qua.
+            if name is None or sheet.row_dimensions[row].hidden:
                 continue
-            if SECTION_PATTERN.fullmatch(name):
-                section = name
-            elif row >= FIRST_DRAWING_ROW:
-                skipped.append(SkippedRow(row, name))
+            # Tiêu đề lặp lại liền nhau (cùng tên) chỉ giữ một dòng
+            if not sections or sections[-1].name != name:
+                sections.append(Section(excel_row=row, name=name))
+            section = name
             continue
 
         if row < FIRST_DRAWING_ROW:
@@ -188,7 +204,7 @@ def _read_drawings(sheet: Worksheet, formula_rows: set[int]) -> tuple[list[Drawi
             continue
 
         drawings.append(Drawing(excel_row=row, drawing_code=code, drawing_name=name, section=section))
-    return drawings, skipped
+    return drawings, sections, skipped
 
 
 def _check_unique_codes(drawings: list[Drawing], errors: list[str]) -> None:
@@ -268,11 +284,14 @@ def _read_sends(
 
 
 def _warn_ignored_cells(
-    sheet: Worksheet, drawings: list[Drawing], skipped: list[SkippedRow], warnings: list[str]
+    sheet: Worksheet,
+    drawings: list[Drawing],
+    other_rows: list[Section | SkippedRow],
+    warnings: list[str],
 ) -> None:
     """Báo các ô index sẽ không được nạp, để không mất lịch sử mà người dùng không biết."""
     drawing_rows = [drawing.excel_row for drawing in drawings]
-    skipped_numbers = {row.excel_row for row in skipped}
+    skipped_numbers = {row.excel_row for row in other_rows}
     for column in range(FIRST_SEND_COLUMN, LAST_SEND_COLUMN + 1):
         has_nr = _text(sheet.cell(6, column)) is not None
         rows = skipped_numbers if has_nr else [*drawing_rows, *skipped_numbers]

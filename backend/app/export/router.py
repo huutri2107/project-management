@@ -1,9 +1,9 @@
-"""Xuất PDF Planliste (task 07): GET /submissions/{id}/pdf."""
+"""Download Planliste files and export bills from collected hours."""
 
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path as FilePath
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, File, HTTPException, Path as ApiPath, Query, Response, UploadFile
@@ -11,8 +11,10 @@ from openpyxl import load_workbook
 
 from app.core.config import get_settings
 from app.core.db import DbConnection, DbId
+from app.export.bills import MEDIA_TYPES, export_bills
 from app.export.pdf_export import (
     export_monthly_planliste_xlsx,
+    export_project_planliste_xlsx,
     export_submission_pdf,
     export_submission_xlsx,
 )
@@ -73,6 +75,35 @@ def upload_collecting_hours(
     return {"uploaded": True}
 
 
+@router.get("/submissions/{submission_id}/bills.{output_format}", response_class=Response)
+def download_bills(
+    submission_id: Annotated[DbId, ApiPath()],
+    output_format: Literal["xls", "pdf", "zip"],
+    conn: DbConnection,
+) -> Response:
+    row = conn.execute(
+        "SELECT s.extra_charge_id, s.submission_date, h.file_extension"
+        " FROM submissions s LEFT JOIN collecting_hours_files h USING (submission_id)"
+        " WHERE s.submission_id = %s",
+        (submission_id,),
+    ).fetchone()
+    if row is None:
+        raise submission_not_found(submission_id)
+    if not row["file_extension"]:
+        raise HTTPException(409, "Upload a Collecting hours workbook before exporting bills.")
+    filename, content = export_bills(
+        _hours_file(submission_id, row["file_extension"]),
+        row["extra_charge_id"],
+        output_format,
+        row["submission_date"],
+    )
+    return Response(
+        content,
+        media_type=MEDIA_TYPES[output_format],
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
+    )
+
+
 @router.get(
     "/submissions/{submission_id}/pdf",
     response_class=Response,
@@ -103,6 +134,26 @@ def download_xlsx(submission_id: Annotated[DbId, ApiPath()], conn: DbConnection)
             if filename.endswith(".xlsm")
             else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         ),
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
+    )
+
+
+@router.get(
+    "/projects/{project_id}/planliste.xlsx",
+    response_class=Response,
+    responses={200: {"content": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}}}},
+)
+def download_project_planliste(project_id: str, conn: DbConnection) -> Response:
+    """Download the Planliste as Excel, built from the project's original template."""
+    filename, content = export_project_planliste_xlsx(conn, project_id)
+    media_type = (
+        "application/vnd.ms-excel.sheet.macroEnabled.12"
+        if filename.endswith(".xlsm")
+        else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    return Response(
+        content,
+        media_type=media_type,
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
     )
 

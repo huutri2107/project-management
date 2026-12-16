@@ -25,6 +25,7 @@ import {
 import { Timeline } from '../components/Timeline'
 import { TimelineToolbar } from '../components/TimelineToolbar'
 import type { TimelineHandle } from '../components/useTimelineScroll'
+import { useTimelineVisibility } from '../components/useTimelineVisibility'
 import { useZoomParam } from '../components/useZoomParam'
 
 /** Ngăn kéo chi tiết che bên phải, nên đưa mốc đang mở về phía trái */
@@ -42,6 +43,7 @@ export function TimelinePage() {
   const [submissionFilters, setSubmissionFilters] = useState<SubmissionFilterValues>(EMPTY_SUBMISSION_FILTERS)
   const timeline = useRef<TimelineHandle>(null)
   const today = todayIso()
+  const visibility = useTimelineVisibility(submissions, today)
   const ready = projects.length > 0
   useHotkey('t', () => timeline.current?.goTo(today))
 
@@ -131,7 +133,7 @@ export function TimelinePage() {
       </div>
     </EmptyState>
   ) : submissions.length === 0 ? (
-    <p>No submissions yet. Click a day in a project’s row to create one.</p>
+    <p>No submissions yet. Right-click a project row and choose New.</p>
   ) : undefined
 
   return (
@@ -166,6 +168,7 @@ export function TimelinePage() {
         dates={dates}
         projects={rows}
         submissions={timelineSubmissions}
+        visibility={visibility}
         initialDate={submissions.find((s) => s.submission_id === linkedId)?.submission_date}
         selectedId={selectedId}
         // Nháy mốc mới khi ngăn kéo đã đóng, lúc người dùng nhìn thấy được

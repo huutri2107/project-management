@@ -22,7 +22,6 @@ export function DrawingEditorDialog({ projects, drawing, initialProjectId, onClo
   const [projectId, setProjectId] = useState(drawing?.project_id ?? initialProjectId ?? '')
   const [code, setCode] = useState(drawing?.drawing_code ?? '')
   const [name, setName] = useState(drawing?.drawing_name ?? '')
-  const [section, setSection] = useState(drawing?.section ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<Error>()
 
@@ -34,7 +33,6 @@ export function DrawingEditorDialog({ projects, drawing, initialProjectId, onClo
     const fields: DrawingFields = {
       drawing_code: code.trim(),
       drawing_name: name.trim() || null,
-      section: section.trim() || null,
     }
     try {
       if (drawing) await updateDrawing(drawing.drawing_id, fields)
@@ -81,10 +79,6 @@ export function DrawingEditorDialog({ projects, drawing, initialProjectId, onClo
         <label className="field">
           <span>Drawing name</span>
           <input value={name} onChange={(event) => setName(event.target.value)} maxLength={500} />
-        </label>
-        <label className="field">
-          <span>Block</span>
-          <input value={section} onChange={(event) => setSection(event.target.value)} maxLength={200} />
         </label>
         {error && <ErrorMessage error={error} />}
       </form>

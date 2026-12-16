@@ -95,6 +95,126 @@
   white-space: normal;
 }
 
+/* Sửa/xoá ngay trên dòng, chỉ hiện khi rê chuột hoặc khi focus bằng bàn phím */
+.sheet .sheet-row-actions {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1);
+  display: flex;
+  gap: 2px;
+  padding-left: var(--space-2);
+  background: linear-gradient(to right, transparent, var(--color-bg-subtle) 35%);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 0.12s;
+}
+
+.sheet tr:hover .sheet-row-actions,
+.sheet .sheet-row-actions:focus-within {
+  opacity: 1;
+}
+
+/* Không rê chuột được (cảm ứng) hoặc màn hình hẹp: đưa nút xuống dưới tên cho khỏi đè chữ */
+@media (hover: none), (max-width: 1000px) {
+  .sheet .sheet-row-actions {
+    position: static;
+    justify-content: flex-end;
+    padding: var(--space-1) 0 0;
+    background: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .sheet td.sheet-name {
+    padding-right: var(--space-2);
+  }
+}
+
+.sheet .sheet-row-actions button {
+  width: 1.5rem;
+  min-height: 1.5rem;
+}
+
+/* Ô index trong từng lần gửi: bấm vào là sửa được */
+.sheet .sheet-index-button {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: text;
+}
+
+.sheet .sheet-index-button:hover,
+.sheet .sheet-index-button:focus-visible {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-hover);
+}
+
+.sheet .sheet-index-form {
+  margin: 0;
+}
+
+.sheet .sheet-index-input {
+  box-sizing: border-box;
+  width: 2.5rem;
+  height: 1.35rem;
+  padding: 0 2px;
+  border: 1px solid var(--color-accent);
+  border-radius: 3px;
+  background: var(--color-bg);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* Dòng nhập liệu: 4 cột bên trái gộp lại thành một form nhỏ */
+.sheet .sheet-editor-row td:not(.latest) {
+  background: var(--color-bg-subtle);
+}
+
+.sheet .sheet-editor {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  width: calc(var(--name-width) + var(--code-width) + var(--mark-width) * 2);
+  min-width: calc(var(--name-width) + var(--code-width) + var(--mark-width) * 2);
+  max-width: calc(var(--name-width) + var(--code-width) + var(--mark-width) * 2);
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+}
+
+.sheet .sheet-editor-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.sheet .sheet-editor-form input {
+  height: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0 var(--space-2);
+  font-size: inherit;
+}
+
+.sheet .sheet-editor-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.sheet .sheet-editor-actions button {
+  width: 1.5rem;
+  min-height: 1.5rem;
+}
+
 .sheet .sheet-code {
   left: var(--name-width);
   box-sizing: border-box;
@@ -132,8 +252,32 @@
 .sheet .sheet-section th {
   padding-left: var(--space-4);
   color: var(--color-accent);
+  text-align: left;
+}
+
+/* Tên tiêu đề nhóm: bấm vào là sửa, giống bấm vào ô trong Excel */
+.sheet .sheet-section-name {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-weight: 700;
   text-align: left;
+  cursor: text;
+}
+
+.sheet .sheet-section-name:hover,
+.sheet .sheet-section-name:focus-visible {
+  color: var(--color-accent-hover);
+  text-decoration: underline dotted;
+}
+
+/* Dòng nhập tên tiêu đề: chỉ một ô chữ */
+.sheet .sheet-section-form {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .sheet tbody tr:not(.sheet-section):hover td:not(.latest) {
@@ -148,5 +292,12 @@
 
   .sheet :is(.sheet-label, .sheet-code, .sheet-index, .sheet-status) {
     position: static;
+  }
+
+  .sheet .sheet-editor {
+    position: static;
+    width: auto;
+    min-width: 0;
+    max-width: none;
   }
 }

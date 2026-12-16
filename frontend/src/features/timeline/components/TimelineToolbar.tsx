@@ -11,7 +11,6 @@ interface Props {
   today: string
   /** Bộ lọc dự án */
   filter: ReactNode
-  /** Không truyền khi chưa thể tạo lần gửi */
 }
 
 export function TimelineToolbar(props: Props) {
@@ -55,7 +54,6 @@ export function TimelineToolbar(props: Props) {
       </div>
 
       {filter}
-
     </header>
   )
 }
