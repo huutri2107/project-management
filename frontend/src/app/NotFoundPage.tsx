@@ -7,7 +7,7 @@ export function NotFoundPage() {
     <EmptyState icon="search" title="Page not found">
       <p>There is nothing at this address.</p>
       <div className="actions">
-        <Link className="btn" to="/">
+        <Link className="btn" to="/timeline">
           Back to the timeline
         </Link>
       </div>

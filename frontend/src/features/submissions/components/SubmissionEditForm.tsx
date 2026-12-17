@@ -131,6 +131,7 @@ export function SubmissionEditForm({
       })
     } catch (caught) {
       setError(caught as Error)
+    } finally {
       setSaving(false)
       onSavingChange(false)
     }

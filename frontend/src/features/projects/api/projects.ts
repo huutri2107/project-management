@@ -9,6 +9,7 @@ export interface SubmissionRef {
 }
 
 export interface Project {
+  estimated_drawing_count: number | null
   project_id: string
   project_name: string | null
   start_date: string | null
@@ -17,6 +18,33 @@ export interface Project {
   submission_count: number
   /** Lần gửi có Versand Nr lớn nhất */
   last_submission: SubmissionRef | null
+}
+
+export interface HourTotals {
+  nt_hours: number
+  ot_hours: number
+  pending_nt: number
+  unreadable_nt: number
+  pending_ot: number
+}
+
+export function getTotalHours(signal: AbortSignal) {
+  return apiFetch<HourTotals>('/dashboard/hours', { signal })
+}
+
+export interface DashboardStats extends HourTotals {
+  teams: {
+    team_id: number | null
+    team_name: string | null
+    drawing_count: number
+    submission_count: number
+  }[]
+  status: Record<Status, number>
+  unsubmitted: number
+}
+
+export function getDashboard(projectId: string, signal: AbortSignal) {
+  return apiFetch<DashboardStats>(`/projects/${encodeURIComponent(projectId)}/dashboard`, { signal })
 }
 
 export interface Drawing {
@@ -48,15 +76,6 @@ export interface ProjectDetail extends Project {
 
 export function listProjects(signal?: AbortSignal): Promise<Project[]> {
   return apiFetch<Project[]>('/projects', { signal })
-}
-
-export interface DrawingListItem extends ProjectDrawing {
-  project_id: string
-}
-
-/** Bản vẽ của mọi dự án, theo dự án rồi theo thứ tự trong file. */
-export function listDrawings(signal?: AbortSignal): Promise<DrawingListItem[]> {
-  return apiFetch<DrawingListItem[]>('/drawings', { signal })
 }
 
 export interface DrawingFields {
@@ -121,6 +140,13 @@ export function getProject(
 /** Xoá dự án cùng bản vẽ, lịch sử gửi và file Excel đã nạp. */
 export function deleteProject(projectId: string): Promise<void> {
   return apiFetch<void>(`/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' })
+}
+
+export function setEstimatedCount(projectId: string, count: number) {
+  return apiFetch<{ drawing_count: number }>(
+    `/projects/${encodeURIComponent(projectId)}/estimated-planliste`,
+    { method: 'POST', json: { drawing_count: count } },
+  )
 }
 
 export function downloadMonthlyPlanliste(projectId: string, month: string): Promise<string> {

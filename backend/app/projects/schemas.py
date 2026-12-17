@@ -16,7 +16,12 @@ class SubmissionRef(BaseModel):
     status: Status
 
 
+class EstimatedPlanliste(BaseModel):
+    drawing_count: int = Field(strict=True, ge=0, le=2_147_483_647)
+
+
 class Project(BaseModel):
+    estimated_drawing_count: int | None = None
     project_id: str
     project_name: str | None
     start_date: date | None

@@ -4,83 +4,78 @@ import { Link } from 'react-router'
 import type { Project } from '../api/projects'
 import { formatDate } from '../../../shared/lib/dates'
 import { Icon } from '../../../shared/components/Icon'
-import { StatusBadge } from '../../../shared/components/StatusBadge'
 import { DeleteProjectDialog } from './DeleteProjectDialog'
+import { EstimatedPlanliste } from './EstimatedPlanliste'
 
 interface Props {
   projects: Project[]
-  /** Vừa xoá một dự án: tải lại danh sách */
-  onDeleted: () => void
+  selectedId?: string
+  onSelect: (id: string) => void
+  onChanged: () => void
 }
 
-/** Mỗi dự án một dòng; bấm vào dòng để xem timeline của dự án, bấm vào số để xem danh sách. */
-export function ProjectList({ projects, onDeleted }: Props) {
+export function ProjectList({ projects, selectedId, onSelect, onChanged }: Props) {
   const [deleting, setDeleting] = useState<Project>()
 
   return (
     <ul className="project-list">
       {projects.map((project) => {
-        const query = `du-an=${encodeURIComponent(project.project_id)}`
-        const timeline = `/?${query}`
         const last = project.last_submission
         return (
           <li
             key={project.project_id}
+            className={selectedId === project.project_id ? 'chart-selected' : undefined}
           >
             <span className="icon-tile">
               <Icon name="folder" />
             </span>
             <div className="project-title">
-              <Link to={timeline} title="Open this project on the timeline">
+              <button
+                type="button"
+                className="project-select"
+                aria-pressed={selectedId === project.project_id}
+                title="View project charts"
+                onClick={() => onSelect(project.project_id)}
+              >
                 {project.project_id}
-              </Link>
+              </button>
               <small>
-                {project.project_name ?? '—'}
-                {project.recipient && ` · Recipient: ${project.recipient}`}
+                {project.project_name && project.project_name !== project.project_id && (
+                  <>{project.project_name}{project.recipient && ' · '}</>
+                )}
+                {project.recipient && `Recipient: ${project.recipient}`}
               </small>
             </div>
             <dl>
               <div>
                 <dt>Drawings</dt>
-                <dd>
-                  <Link to={`/ban-ve?${query}`} title="Show this project's drawings">
-                    {project.drawing_count}
-                  </Link>
-                </dd>
+                <dd>{project.drawing_count}</dd>
               </div>
               <div>
                 <dt>Submissions</dt>
-                <dd>
-                  <Link to={`/lan-gui?${query}`} title="Show this project's submissions">
-                    {project.submission_count}
-                  </Link>
-                </dd>
+                <dd>{project.submission_count}</dd>
               </div>
               <div className="project-last">
                 <dt>Latest submission</dt>
                 <dd>
                   {last ? (
-                    <Link
-                      to={`/lan-gui?${query}&lan-gui=${last.submission_id}`}
-                      title="Open to print the PDF"
-                    >
-                      #{last.versand_nr}
-                      <StatusBadge status={last.status} />
-                      <span className="last-date">{formatDate(last.submission_date)}</span>
-                    </Link>
+                    <time dateTime={last.submission_date}>{formatDate(last.submission_date)}</time>
                   ) : (
                     <span className="muted">Nothing sent</span>
                   )}
                 </dd>
               </div>
             </dl>
-            <Link
-              className="btn project-sheet"
-              to={`/du-an/${encodeURIComponent(project.project_id)}/bang`}
-            >
-              <Icon name="table" />
-              Edit Planliste
-            </Link>
+            <div className="planliste-actions">
+              <EstimatedPlanliste project={project} onChanged={onChanged} />
+              <Link
+                className="btn project-sheet"
+                to={`/project-management/${encodeURIComponent(project.project_id)}/bang`}
+              >
+                <Icon name="table" />
+                Edit Planliste
+              </Link>
+            </div>
             <button
               type="button"
               className="ghost icon-button project-delete"
@@ -90,23 +85,16 @@ export function ProjectList({ projects, onDeleted }: Props) {
             >
               <Icon name="trash" />
             </button>
-            <Icon name="right" />
           </li>
         )
       })}
-      <li className="project-add">
-        <Link className="add-tile" to="/du-an/nap-file">
-          <Icon name="plus" />
-          Add project
-        </Link>
-      </li>
       {deleting && (
         <DeleteProjectDialog
           project={deleting}
           onClose={() => setDeleting(undefined)}
           onDeleted={() => {
             setDeleting(undefined)
-            onDeleted()
+            onChanged()
           }}
         />
       )}

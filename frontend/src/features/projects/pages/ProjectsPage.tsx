@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { listProjects } from '../api/projects'
@@ -5,44 +6,93 @@ import { ErrorMessage } from '../../../shared/components/ErrorMessage'
 import { Skeleton } from '../../../shared/components/Loading'
 import { PageHeader } from '../../../shared/components/PageHeader'
 import { useAsync } from '../../../shared/hooks/useAsync'
+import { Icon } from '../../../shared/components/Icon'
+import { SearchInput } from '../../../shared/components/SearchInput'
+import { useHotkey } from '../../../shared/hooks/useHotkey'
+import { formatDate, todayIso, weekdayName } from '../../../shared/lib/dates'
+import { ProjectMetrics } from '../components/ProjectMetrics'
+import { ProjectCharts } from '../components/ProjectCharts'
 import { ProjectList } from '../components/ProjectList'
 import { Welcome } from '../components/Welcome'
 
 /** Overview for all imported projects and their drawing and submission totals. */
 export function ProjectsPage() {
   const { data, error, reload } = useAsync(listProjects)
-  const projectCount = data?.length ?? 0
-  const drawingCount = data?.reduce((sum, project) => sum + project.drawing_count, 0) ?? 0
-  const submissionCount = data?.reduce((sum, project) => sum + project.submission_count, 0) ?? 0
+  const [selectedId, setSelectedId] = useState<string>()
+  const [query, setQuery] = useState('')
+  const search = useRef<HTMLInputElement>(null)
+  useHotkey('/', () => search.current?.focus(), { enabled: !!data?.length })
+
+  const today = todayIso()
+  const keyword = query.trim().toLowerCase()
+  const visible = data?.filter((project) =>
+    [project.project_id, project.project_name, project.recipient].some(
+      (field) => field?.toLowerCase().includes(keyword),
+    ),
+  ) ?? []
+  const selected = visible.find((project) => project.project_id === selectedId) ?? visible[0]
 
   return (
-    <>
+    <div className="page-wide dashboard-workspace">
       <PageHeader
         title="Project Dashboard"
-        description="Project overview, drawing volumes, and submission activity."
+        actions={
+          <>
+            <time dateTime={today}>
+              <Icon name="calendar" />
+              {weekdayName(today)}, {formatDate(today)}
+            </time>
+            {!!data?.length && (
+              <Link to="/project-management/nap-file" className="btn primary">
+                <Icon name="plus" />
+                Add project
+              </Link>
+            )}
+          </>
+        }
       />
       {error && <ErrorMessage error={error} onRetry={reload} />}
       {!data && !error && <Skeleton label="Loading projects…" rows={4} />}
       {data?.length === 0 && <Welcome />}
       {data && data.length > 0 && (
         <>
-          <section className="project-dashboard-metrics" aria-label="Project totals">
-            <article className="project-dashboard-metric">
-              <span>Projects</span>
-              <strong>{projectCount}</strong>
-            </article>
-            <Link className="project-dashboard-metric" to="/ban-ve">
-              <span>Drawings</span>
-              <strong>{drawingCount}</strong>
-            </Link>
-            <Link className="project-dashboard-metric" to="/lan-gui">
-              <span>Submissions</span>
-              <strong>{submissionCount}</strong>
-            </Link>
-          </section>
-          <ProjectList projects={data} onDeleted={reload} />
+          <ProjectMetrics projects={data} />
+          <div className="dashboard-columns">
+            <section className="project-browser" aria-label="Projects">
+              <header>
+                <h2>Projects</h2>
+                <SearchInput
+                  ref={search}
+                  value={query}
+                  onChange={setQuery}
+                  label="Search projects"
+                  placeholder="Search projects"
+                />
+              </header>
+              {selected ? (
+                <ProjectList
+                  projects={visible}
+                  selectedId={selected.project_id}
+                  onSelect={setSelectedId}
+                  onChanged={reload}
+                />
+              ) : (
+                <div className="empty-state" role="status">
+                  <p>No matching projects.</p>
+                  <button type="button" onClick={() => setQuery('')}>Clear search</button>
+                </div>
+              )}
+            </section>
+            {selected && (
+              <ProjectCharts
+                key={selected.project_id}
+                project={selected}
+                scrollOnSelect={selectedId === selected.project_id}
+              />
+            )}
+          </div>
         </>
       )}
-    </>
+    </div>
   )
 }

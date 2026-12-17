@@ -1,6 +1,6 @@
 # Frontend
 
-React + Vite + TypeScript. Giao diện tiếng Anh, chỉ có chế độ tối: nền đen tuyền, thẻ xám than bo tròn, nhấn xanh dương theo logo MACZT, màu phụ vàng và kem. Ưu tiên màn hình máy tính. CSS thuần, không dùng thư viện UI.
+React + Vite + TypeScript. Giao diện tiếng Anh, chỉ dùng chế độ tối với nền xám than và điểm nhấn xanh dương. Ưu tiên màn hình máy tính. CSS thuần, không dùng thư viện UI.
 
 ```
 npm run dev      # /api chuyển tới http://localhost:8000 (đổi bằng VITE_API_PROXY_TARGET)
@@ -11,11 +11,14 @@ npm run build    # kiểm tra kiểu và build
 
 | Đường dẫn | Trang | Tính năng |
 |---|---|---|
-| `/` | Timeline (trang chủ) | `timeline` |
+| `/` | Chuyển đến Project Dashboard | `projects` |
+| `/timeline` | Timeline | `timeline` |
 | `/lan-gui` | Submissions: mọi lần gửi | `submissions` |
-| `/du-an` | Projects, có nút "Add project" | `projects` |
-| `/du-an/nap-file` | Thêm dự án từ file Planliste | `import` |
-| `/ban-ve` | Drawings: mọi bản vẽ, chỉ đọc | `projects` |
+| `/project-management` | Projects, có nút "Add project" | `projects` |
+| `/project-management/nap-file` | Thêm dự án từ file Planliste | `import` |
+| `/project-management/:projectId/bang` | Edit Planliste | `sheet` |
+
+Liên kết cũ bắt đầu bằng `/du-an` sẽ tự chuyển sang `/project-management`.
 
 Trên URL: `xem` (tuần/tháng/quý), `du-an` (lọc dự án, lặp được), `lan-gui` (lần gửi đang mở).
 

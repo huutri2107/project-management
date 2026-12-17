@@ -13,7 +13,7 @@
 }
 
 .sheet :is(th, td) {
-  height: 1.625rem;
+  height: 1.75rem;
   padding: 0 var(--space-2);
   border-right: 1px solid var(--color-border);
   border-bottom: 1px solid var(--color-border);
@@ -32,6 +32,18 @@
 .sheet thead,
 .sheet thead tr {
   background: var(--color-bg);
+}
+
+.sheet thead th {
+  background: var(--color-bg-field);
+}
+
+.sheet .sheet-columns th {
+  background: #1d2534;
+  color: var(--color-text-muted);
+  height: 2rem;
+  border-bottom-color: var(--color-border-strong);
+  font-weight: 650;
 }
 
 .sheet .send {
@@ -239,17 +251,12 @@
   border-right-color: var(--color-border-strong);
 }
 
-.sheet .sheet-columns th {
-  border-bottom-color: var(--color-border-strong);
-  color: var(--color-text-faint);
-  font-weight: 650;
-}
-
 .sheet .sheet-section :is(th, td:not(.latest)) {
   background: var(--color-bg-subtle);
 }
 
 .sheet .sheet-section th {
+  box-shadow: inset 3px 0 var(--color-accent-line);
   padding-left: var(--space-4);
   color: var(--color-accent);
   text-align: left;

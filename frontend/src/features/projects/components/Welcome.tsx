@@ -37,7 +37,7 @@ export function Welcome() {
           </li>
         ))}
       </ol>
-      <Link className="btn primary large" to="/du-an/nap-file">
+      <Link className="btn primary large" to="/project-management/nap-file">
         <Icon name="plus" />
         Add project
       </Link>

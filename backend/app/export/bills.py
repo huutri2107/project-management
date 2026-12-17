@@ -7,6 +7,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
 from io import BytesIO
 from itertools import groupby
 from pathlib import Path
@@ -16,6 +17,7 @@ from fastapi import HTTPException
 from openpyxl import load_workbook
 from openpyxl.utils.datetime import to_excel
 
+from app.core.config import get_settings
 from app.export.pdf_export import run_render_script
 
 TEMPLATE = Path(__file__).with_name("bills_template.xls")
@@ -104,6 +106,17 @@ def _read_hours(content: bytes) -> tuple[str, list[HourEntry]]:
         return project, entries
     finally:
         workbook.close()
+
+
+def hours_file(submission_id: int, extension: str) -> Path:
+    return get_settings().data_dir / "collecting-hours" / f"{submission_id}.{extension}"
+
+
+@lru_cache(maxsize=256)
+def collected_hours(path: Path, modified_ns: int, size: int) -> Decimal:
+    """Cache only the sum. A replacement workbook changes the cache key."""
+    _, entries = _read_hours(path.read_bytes())
+    return sum((entry.hours for entry in entries), Decimal(0))
 
 
 def _assign_drawings(entries: list[HourEntry]) -> list[HourEntry]:

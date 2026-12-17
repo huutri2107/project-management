@@ -157,29 +157,18 @@ def test_project_planliste_excel_keeps_the_template_and_current_sheet(
     assert response.headers["content-disposition"] == f"attachment; filename*=UTF-8''{PROJECT_ID}_Planliste.xlsx"
     assert template.read_bytes() == content
     sheet = load_workbook(BytesIO(response.content))["DOCUMENTLIST"]
-    # Tiêu đề nhóm và bản vẽ được dựng lại theo đúng thứ tự trong app
-    assert [sheet[f"A{row}"].value for row in range(30, 35)] == [
-        "R(1)01.1",
-        parsed.drawings[0].drawing_name,
-        "Ghi chú không có mã",
-        "R(1)01.2",
-        parsed.drawings[1].drawing_name,
+    # Keep row 31 as a spacer so the first drawing is still importable at row 32.
+    assert [sheet[f"A{row}"].value for row in range(30, 36)] == [
+        "R(1)01.1", None, parsed.drawings[0].drawing_name, "Ghi chú không có mã",
+        "R(1)01.2", parsed.drawings[1].drawing_name,
     ]
-    assert [sheet[f"C{row}"].value for row in range(30, 35)] == [
-        None,
-        "CODE-1",
-        None,
-        None,
-        "CODE-2",
-    ]
-    # Công thức index theo dòng mới và dữ liệu 2 lần gửi được điền lại
-    assert sheet["D31"].value == '=IFERROR(LOOKUP(2,1/($G31:$AU31<>""),$G31:$AU31),"")'
-    assert (sheet["E31"].value, sheet["E34"].value) == ("V", "-")
-    assert (sheet["G31"].value, sheet["H31"].value) == (0, None)
+    assert [sheet[f"C{row}"].value for row in range(30, 36)] == [None, None, "CODE-1", None, None, "CODE-2"]
+    assert sheet["D32"].value == '=IFERROR(LOOKUP(2,1/($G32:$AU32<>""),$G32:$AU32),"")'
+    assert (sheet["E32"].value, sheet["E35"].value) == ("V", "-")
+    assert (sheet["G32"].value, sheet["H32"].value) == (0, None)
     assert (sheet["G6"].value, sheet["H6"].value) == (1, 2)
     assert (sheet["G15"].value, sheet["H15"].value) == ("V", "P")
-    # Dòng cũ phía dưới đã được xoá
-    assert (sheet["A35"].value, sheet["C35"].value) == (None, None)
+    assert sheet["C40"].value == "=COUNTA(C29:C39)"
 
 
 def test_project_planliste_excel_reflects_sheet_edits(
@@ -210,15 +199,17 @@ def test_project_planliste_excel_reflects_sheet_edits(
     ]
     parsed = read_planliste(planliste_bytes())
 
-    assert [sheet[f"A{row}"].value for row in range(30, 36)] == [
+    assert [sheet[f"A{row}"].value for row in range(30, 37)] == [
         "Block X",
+        None,
         "Bản vẽ mới",
         "Đã đổi tên",
         "Ghi chú không có mã",
         "R(1)01.2",
         parsed.drawings[1].drawing_name,
     ]
-    assert [sheet[f"C{row}"].value for row in range(30, 36)] == [
+    assert [sheet[f"C{row}"].value for row in range(30, 37)] == [
+        None,
         None,
         "NEW",
         drawing["drawing_code"],
@@ -226,6 +217,101 @@ def test_project_planliste_excel_reflects_sheet_edits(
         None,
         "CODE-2",
     ]
+
+
+@pytest.mark.parametrize("path", [
+    "/api/projects/{project}/planliste.xlsx",
+    "/api/projects/{project}/monthly-planliste.xlsx?month=2026-03",
+    "/api/submissions/{submission}/xlsx",
+])
+def test_company_columns_follow_original_drawings(client, project, path):
+    original = planliste_bytes({
+        "AV32": "Private A", "AV35": "Private B", "BL35": "Check B",
+        "AW32": '=RIGHT(C32,4)&$AV$35', "AW35": '=RIGHT(C35,4)&$AV$35',
+        "AX31": "Company spacer", "AZ40": "=SUM(AV32:AV35)",
+    })
+    template = template_file(PROJECT_ID)
+    template.write_bytes(original)
+    drawing = client.get(f"/api/projects/{PROJECT_ID}").json()["drawings"][0]
+    assert client.patch(
+        f"/api/drawings/{drawing['drawing_id']}",
+        json={"drawing_code": "RENAMED", "drawing_name": "Updated"},
+    ).status_code == 200
+    assert client.post(
+        f"/api/projects/{PROJECT_ID}/drawings",
+        json={"drawing_code": "NEW", "drawing_name": "Added", "after_drawing_id": drawing["drawing_id"]},
+    ).status_code == 201
+    response = client.get(path.format(project=PROJECT_ID, submission=project[1]))
+    assert response.status_code == 200
+    sheet = load_workbook(BytesIO(response.content))["DOCUMENTLIST"]
+    assert sheet["AX31"].value == "Company spacer"
+    assert (sheet["C32"].value, sheet["AV32"].value) == ("RENAMED", "Private A")
+    assert (sheet["C33"].value, sheet["AV33"].value) == ("NEW", None)
+    assert sheet["AW32"].value == '=RIGHT(C32,4)&$AV$36'
+    assert sheet["AW33"].value is None
+    assert (sheet["C36"].value, sheet["AV36"].value, sheet["BL36"].value) == ("CODE-2", "Private B", "Check B")
+    assert sheet["AW36"].value == '=RIGHT(C36,4)&$AV$36'
+    assert sheet["C41"].value == "=COUNTA(C29:C40)"
+    assert sheet["AZ41"].value == "=SUM(AV32:AV36)"
+    assert sheet["G32"].value == 0
+    if "monthly" in path:
+        assert sheet["A32"].fill.fgColor.rgb.endswith("FFFF00")
+    assert template.read_bytes() == original
+
+
+def test_company_template_round_trip(sample_xlsm):
+    from zipfile import ZipFile
+
+    from app.export.planliste_workbook import build_workbook
+
+    content = sample_xlsm.read_bytes()
+    plan = read_planliste(content)
+    sections = [dict(section_id=s.excel_row, name=s.name, template_name=s.name, sort_order=2*s.excel_row)
+                for s in plan.sections]
+    drawings = [dict(drawing_id=d.excel_row, drawing_code=d.drawing_code, template_code=d.drawing_code,
+                     drawing_name=d.drawing_name, sort_order=2*d.excel_row) for d in plan.drawings]
+    drawings.append(dict(drawing_id=1000, drawing_code="ADD", drawing_name="New",
+                         sort_order=247, template_code=None))
+    sends = [vars(s) for s in plan.sends]
+    sends.append(dict(versand_nr=42, submission_date=date(2026, 12, 17), status="V", format="S", channel="M"))
+    ext, payload = build_workbook(content, sections, drawings, sends, [], send_cells)
+    assert ext == "xlsm"
+    with ZipFile(BytesIO(content)) as src, ZipFile(BytesIO(payload)) as out:
+        assert out.testzip() is None
+        assert b"x14:dataValidations" in out.read("xl/worksheets/sheet1.xml")
+        assert "xl/calcChain.xml" not in out.namelist()
+        for name in src.namelist():
+            if name.startswith(("xl/media/", "xl/vba", "xl/worksheets/sheet2")):
+                assert out.read(name) == src.read(name)
+    before = load_workbook(BytesIO(content))["DOCUMENTLIST"]
+    after = load_workbook(BytesIO(payload))["DOCUMENTLIST"]
+    assert after["AV6"].value == 42
+    assert after.row_dimensions[27].hidden
+    assert after["C124"].value == "ADD"
+    assert after["AW124"].value is None
+    assert after["BB124"].value == "=RIGHT(C124,4)"
+    assert after["BC124"].value is None
+    assert after["BE124"].value is None
+    assert after["BF124"].value is None
+    assert after["BC125"].value == "=BE125+$AY$121"
+    assert after["BE125"].value == "=MAX($BE$122:BE124)+1"
+    assert after["C278"].value == "=COUNTA(C29:C276)"
+    assert "$AV$276" in str(after.print_area)
+    for d in plan.drawings:
+        old = d.excel_row
+        row = old + (old >= 124)
+        assert after.cell(row, 3).value == d.drawing_code
+        for col in range(48, before.max_column + 1):
+            cell = before.cell(old, col)
+            exported = after.cell(row, col + 1)
+            if cell.data_type != "f":
+                assert exported.value == cell.value
+            else:
+                assert exported.data_type == "f"
+                assert "#REF!" not in exported.value
+    imported = read_planliste(payload)
+    assert len(imported.drawings) == len(plan.drawings) + 1
+    assert len(imported.sends) == 42
 
 
 def test_project_planliste_excel_errors(client: TestClient, project: dict[int, int]) -> None:

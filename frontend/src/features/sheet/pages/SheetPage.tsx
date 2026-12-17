@@ -72,7 +72,7 @@ export function SheetPage() {
               {printing ? <span className="spinner" /> : <Icon name="download" />}
               Print Planliste
             </button>
-            <Link className="btn" to="/du-an">
+            <Link className="btn" to="/project-management">
               <Icon name="left" />
               Projects
             </Link>

@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from psycopg.errors import UniqueViolation
 
 from app.core.db import Connection
+from app.projects.template_sources import estimate_file, estimated_count, remember_sources
 from app.projects.schemas import DrawingCreate, DrawingUpdate, SectionCreate, SectionUpdate
 
 _PROJECTS = """
@@ -23,7 +24,25 @@ FROM projects p
 
 def list_projects(conn: Connection) -> list[dict[str, Any]]:
     # Dự án mới nằm sau dự án cũ; project_id để giữ thứ tự ổn định cho dữ liệu cũ.
-    return conn.execute(f"{_PROJECTS} ORDER BY p.created_at, p.project_id").fetchall()
+    projects = conn.execute(f"{_PROJECTS} ORDER BY p.created_at, p.project_id").fetchall()
+    for project in projects:
+        project["estimated_drawing_count"] = estimated_count(project["project_id"])
+    return projects
+
+
+def set_estimated_count(conn: Connection, project_id: str, count: int) -> None:
+    # Serialize confirmations with each other and with project deletion.
+    if conn.execute(
+        "SELECT 1 FROM projects WHERE project_id = %s FOR UPDATE", (project_id,)
+    ).fetchone() is None:
+        raise project_not_found(project_id)
+    path = estimate_file(project_id)
+    if path.exists():
+        raise HTTPException(409, "This project already has a fixed drawing estimate.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pending = path.with_suffix(".tmp")
+    pending.write_text(str(count), encoding="ascii")
+    pending.replace(path)
 
 
 def get_project(
@@ -46,6 +65,7 @@ def get_project(
         before_date = boundary["submission_date"]
         before_nr = boundary["versand_nr"]
     return project | {
+        "estimated_drawing_count": estimated_count(project_id),
         "drawings": drawings_with_current_index(
             conn, project_id, before_date=before_date, before_submission_nr=before_nr
         ),
@@ -68,6 +88,7 @@ def _lock_project(conn: Connection, project_id: str) -> None:
         "SELECT 1 FROM projects WHERE project_id = %s FOR NO KEY UPDATE", (project_id,)
     ).fetchone():
         raise project_not_found(project_id)
+    remember_sources(conn, project_id)
 
 
 _SHEET_ROWS = """
@@ -304,10 +325,7 @@ def delete_drawing(conn: Connection, drawing_id: int) -> None:
         ).fetchone()
         if found is None:
             raise HTTPException(404, f"Drawing {drawing_id} was not found.")
-        conn.execute(
-            "SELECT 1 FROM projects WHERE project_id = %s FOR NO KEY UPDATE",
-            (found["project_id"],),
-        )
+        _lock_project(conn, found["project_id"])
         sent_count = conn.execute(
             "SELECT count(DISTINCT submission_id) AS count FROM submission_items"
             " WHERE drawing_id = %s",

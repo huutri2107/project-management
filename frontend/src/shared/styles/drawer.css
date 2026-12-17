@@ -10,9 +10,7 @@
   border: 0;
   border-left: 1px solid var(--color-border-strong);
   border-radius: var(--radius-xl) 0 0 var(--radius-xl);
-  background:
-    radial-gradient(46rem 18rem at 100% 0, rgba(30, 140, 215, 0.14), transparent 70%),
-    var(--color-bg);
+  background: var(--color-bg);
   box-shadow: var(--shadow-lg);
   color: var(--color-text);
 }
@@ -26,12 +24,12 @@
 }
 
 .drawer[open] {
-  animation: drawer-in 0.26s var(--ease-out);
+  animation: drawer-in 0.18s var(--ease-out);
 }
 
 .drawer::backdrop {
   background: var(--color-overlay);
-  animation: fade-in 0.26s var(--ease-out);
+  animation: fade-in 0.18s var(--ease-out);
 }
 
 @keyframes drawer-in {
@@ -50,7 +48,7 @@
 .drawer-header {
   position: relative;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-5);
@@ -63,14 +61,10 @@
   left: 50%;
   max-width: 65%;
   overflow: hidden;
-  padding: 0.35rem 0.8rem;
-  border: 1px solid rgba(24, 120, 185, 0.2);
-  border-radius: var(--radius-md);
-  background: rgba(24, 120, 185, 0.09);
-  color: #0e6199;
-  font-size: clamp(1.5rem, 2vw, 2rem);
-  font-weight: 850;
-  letter-spacing: -0.025em;
+  color: var(--color-accent-hover);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
   text-align: center;
   text-overflow: ellipsis;
   transform: translate(-50%, -50%);
@@ -80,12 +74,29 @@
 
 .drawer.xl:has(.compose) .drawer-header-center {
   left: calc(min(var(--compose-side-width, 19rem), 45%) + var(--space-4));
-  max-width: calc(100% - min(var(--compose-side-width, 19rem), 45%) - var(--space-6));
+  max-width: calc(100% - min(var(--compose-side-width, 19rem), 45%) - 5rem);
   transform: translateY(-50%);
   text-align: left;
 }
 
+@media (max-width: 900px) {
+  .drawer.xl:has(.compose) .drawer-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+  }
+
+  .drawer.xl:has(.compose) .drawer-header-center {
+    position: static;
+    grid-column: 1 / -1;
+    transform: none;
+    font-size: var(--text-sm);
+    max-width: 100%;
+  }
+}
+
 .drawer-header p {
+  font-size: var(--text-sm);
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
 }

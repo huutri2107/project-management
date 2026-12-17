@@ -28,6 +28,7 @@ export function SubmissionTable({ submissions, selectedId, onOpen, onUploadCompl
             <th>Date</th>
             <th>Project</th>
             <th>Versand Nr</th>
+            <th>Subject</th>
             <th>Status</th>
             <th>ID Extra charges</th>
             <th>Overtime</th>
@@ -40,7 +41,7 @@ export function SubmissionTable({ submissions, selectedId, onOpen, onUploadCompl
         {months.map(([month, items]) => (
           <tbody key={month}>
             <tr className="group">
-              <th colSpan={8} scope="rowgroup">
+              <th colSpan={9} scope="rowgroup">
                 {monthName(month)} · {plural(items.length, 'submission')}
               </th>
             </tr>
@@ -67,6 +68,9 @@ export function SubmissionTable({ submissions, selectedId, onOpen, onUploadCompl
                     <button type="button" className="row-open">
                       #{submission.versand_nr}
                     </button>
+                  </td>
+                  <td className="submission-table-subject">
+                    {submission.subject.trim() || <span className="muted">—</span>}
                   </td>
                   <td className="nowrap">
                     <StatusBadge status={submission.status} />

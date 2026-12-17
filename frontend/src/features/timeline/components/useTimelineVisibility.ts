@@ -17,11 +17,13 @@ function readHidden(): Set<number> {
 export function useTimelineVisibility(submissions: Submission[], today: string) {
   const [saved, setSaved] = useState(readHidden)
   // Use the entire workspace, including projects outside the current filters.
-  const past = useMemo(
-    () => submissions.filter((s) => s.submission_date < today).map((s) => s.submission_id),
+  const hideable = useMemo(
+    () => new Set(submissions.filter((s) => s.submission_date <= today).map((s) => s.submission_id)),
     [submissions, today],
   )
-  const hidden = useMemo(() => new Set(past.filter((id) => saved.has(id))), [past, saved])
+  const hidden = useMemo(() => new Set([...saved].filter((id) => hideable.has(id))), [hideable, saved])
+
+  const isPast = (submission: Submission) => submission.submission_date < today
 
   function save(ids: Set<number>) {
     setSaved(ids)
@@ -35,8 +37,16 @@ export function useTimelineVisibility(submissions: Submission[], today: string) 
 
   return {
     hidden,
+    isPast,
+    canHide: (id: number) => hideable.has(id),
     hide: (id: number) => save(new Set(hidden).add(id)),
-    hideAll: () => save(new Set(past)),
+    hideAll: () => {
+      const next = new Set(hidden)
+      for (const submission of submissions) {
+        if (isPast(submission)) next.add(submission.submission_id)
+      }
+      save(next)
+    },
     unhide: () => save(new Set()),
   }
 }

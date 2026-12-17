@@ -1,4 +1,4 @@
-﻿import { useState, type KeyboardEvent } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 
 import { getProject, type Project } from '../../projects'
 import type { Submission, SubmissionDetail } from '../api/submissions'
@@ -167,7 +167,7 @@ export function SubmissionForm(props: Props) {
           </button>
           <button type="button" className="primary" disabled={!canSave} onClick={submit}>
             {saving && <span className="spinner" />}
-            {saving ? 'Savingâ€¦' : 'Save submission'}
+            {saving ? 'Saving…' : 'Save submission'}
           </button>
         </>
       }
@@ -241,7 +241,7 @@ export function SubmissionForm(props: Props) {
             <ProjectChooser projects={projects} onChoose={chooseProject} />
           )}
           {projectId && !detail && !project.error && (
-            <Skeleton label="Loading drawingsâ€¦" rows={12} />
+            <Skeleton label="Loading drawings…" rows={12} />
           )}
           {detail && (
             <DrawingPicker

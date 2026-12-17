@@ -9,7 +9,7 @@ import {
 import { useAsync } from '../../../shared/hooks/useAsync'
 import { useHotkey } from '../../../shared/hooks/useHotkey'
 import { todayIso } from '../../../shared/lib/dates'
-import { listSubmissions, type SubmissionDetail } from '../api/submissions'
+import { listSubmissions, type Submission, type SubmissionDetail } from '../api/submissions'
 import { SubmissionDrawer } from './SubmissionDrawer'
 import { SubmissionForm } from './SubmissionForm'
 
@@ -19,7 +19,7 @@ import { SubmissionForm } from './SubmissionForm'
  */
 export function useSubmissionWorkspace() {
   const [params, setParams] = useSearchParams()
-  const { data, error, reload } = useAsync((signal) =>
+  const { data, error, reload, updateData } = useAsync((signal) =>
     Promise.all([listProjects(signal), listSubmissions(signal)]),
   )
   const [projects, submissions] = useMemo(() => data ?? [[], []], [data])
@@ -64,6 +64,15 @@ export function useSubmissionWorkspace() {
     reload()
   }
 
+  // Show the confirmed date immediately. Refresh the other submission numbers in the background.
+  function refreshSubmission(updated: Submission) {
+    updateData(([projects, submissions]) => [
+      projects,
+      submissions.map((item) => item.submission_id === updated.submission_id ? updated : item),
+    ])
+    reload()
+  }
+
   function handleDeleted(gone: boolean) {
     if (gone) select(undefined)
     reload()
@@ -100,6 +109,7 @@ export function useSubmissionWorkspace() {
     loaded: data !== undefined,
     error,
     reload,
+    refreshSubmission,
     projects,
     submissions,
     /** Các lần gửi khớp bộ lọc dự án */

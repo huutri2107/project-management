@@ -1,82 +1,69 @@
-﻿/* Biáº¿n dÃ¹ng chung. Muá»‘n Ä‘á»•i mÃ u, chá»¯, khoáº£ng cÃ¡ch thÃ¬ sá»­a á»Ÿ Ä‘Ã¢y. */
+﻿/* Shared dark theme */
 :root {
-  /* Chá»¯ */
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, Inter,
     Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: 'Cascadia Mono', ui-monospace, Consolas, 'SF Mono', Menlo, monospace;
-  --text-2xs: 0.6875rem; /* 11px */
-  --text-xs: 0.75rem; /* 12px */
-  --text-sm: 0.8125rem; /* 13px */
-  --text-md: 0.875rem; /* 14px, chá»¯ máº·c Ä‘á»‹nh */
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
   --text-lg: 1rem;
   --text-xl: 1.25rem;
   --text-2xl: 1.75rem;
-  --text-3xl: 2.25rem; /* sá»‘ lá»›n */
+  --text-3xl: 2.25rem;
 
-  /* Giao diá»‡n tá»‘i duy nháº¥t: ná»n Ä‘en tuyá»n, tháº» xÃ¡m than, tháº» ná»•i báº­t ngáº£ xanh dÆ°Æ¡ng ráº¥t Ä‘áº­m.
-     Nháº¥n xanh dÆ°Æ¡ng cá»§a logo MACZT (#1576bb), mÃ u phá»¥ vÃ ng vÃ  kem. */
-  --color-bg-page: #ffffff;
-  --color-bg: #ffffff; /* máº·t tháº» */
-  --color-bg-board: #f8fafc; /* ná»n giá»¯a cÃ¡c tháº» trong má»™t báº£ng */
-  --color-bg-subtle: #f1f4f8;
-  --color-bg-hover: rgba(15, 23, 42, 0.045);
-  --color-bg-active: rgba(15, 23, 42, 0.08);
-  --color-bg-float: rgba(255, 255, 255, 0.98); /* menu, tháº» ná»•i, thÃ´ng bÃ¡o Ä‘Ã¨ */
-  --color-bg-field: #ffffff; /* Ã´ nháº­p, cá»™t phá»¥ */
-  --surface-card: linear-gradient(160deg, #ffffff, #f7f9fc);
-  /* Tháº» ná»•i báº­t (thanh bÃªn, dá»± Ã¡n): ngáº£ xanh dÆ°Æ¡ng */
-  --surface-tint: linear-gradient(160deg, #f0f8ff 0%, #eaf3fb 55%, #e5eff8 100%);
+  --color-bg-page: #0c0f15;
+  --color-bg: #151922;
+  --color-bg-board: #10131b;
+  --color-bg-subtle: #1c212e;
+  --color-bg-hover: rgb(177 196 238 / 6%);
+  --color-bg-active: rgb(177 196 238 / 12%);
+  --color-bg-float: #202635;
+  --color-bg-field: #10141d;
+  --surface-card: var(--color-bg);
+  --surface-sidebar: #11151e;
+  --surface-tint: #191f2c;
 
-  /* Chá»¯ vÃ  viá»n (chá»¯ Ä‘áº¡t tÆ°Æ¡ng pháº£n WCAG AA trÃªn má»i máº·t ná»n á»Ÿ trÃªn) */
-  --color-text: #17212f;
-  --color-text-muted: #526173;
-  --color-text-faint: #718096;
-  --color-border: rgba(23, 33, 47, 0.09);
-  --color-border-strong: rgba(23, 33, 47, 0.17);
-  --color-control-border: #b8c3d1;
-  --color-track: #e1e7ee; /* rÃ£nh, dáº¥u phá»¥, Ã´ chÆ°a chá»n */
+  --color-text: #f2f5fc;
+  --color-text-muted: #bbc4d6;
+  --color-text-faint: #96a2b9;
+  --color-border: rgb(168 186 222 / 14%);
+  --color-border-strong: rgb(168 186 222 / 24%);
+  --color-control-border: #394355;
+  --color-track: #30394c;
 
-  /* Nháº¥n xanh cá»§a logo: ná»n Ä‘ang chá»n Ä‘Ãºng mÃ u logo vá»›i chá»¯ tráº¯ng (Ä‘áº¡t AA); nÃ©t vÃ  chá»¯ nháº¥n
-     sÃ¡ng hÆ¡n má»™t báº­c cho Ä‘á»c Ä‘Æ°á»£c trÃªn ná»n Ä‘en */
   --color-on-accent: #ffffff;
-  --gradient-accent: linear-gradient(135deg, #1069a9, #1576bb);
-  --gradient-glow: linear-gradient(135deg, #1576bb 0%, #4591cd 60%, #7bb4dc 100%);
-  --color-accent: #1878b9;
-  --color-accent-hover: #0e6199;
-  --color-accent-soft: rgba(30, 140, 215, 0.1);
-  --color-accent-line: rgba(24, 120, 185, 0.45);
+  --gradient-accent: linear-gradient(180deg, #456feb, #385fd9);
+  --gradient-glow: linear-gradient(140deg, #527ffc, #3856c4);
+  --color-accent: #85adff;
+  --color-accent-hover: #aac8ff;
+  --color-accent-soft: rgb(90 141 255 / 13%);
+  --color-accent-line: rgb(113 161 255 / 54%);
+  --glow-soft: 0 1px 3px rgb(0 0 0 / 14%);
+  --glow-accent: 0 2px 12px rgb(57 100 225 / 22%);
 
-  /* Quáº§ng sÃ¡ng ráº¥t nháº¹ khi rÃª chuá»™t, focus, Ä‘ang chá»n */
-  --glow-soft: 0 0 14px rgba(30, 140, 215, 0.16);
-  --glow-accent: 0 0 20px rgba(30, 140, 215, 0.42);
+  --color-warning: #ffcc81;
+  --color-warning-soft: rgb(255 192 74 / 12%);
+  --color-warning-border: rgb(255 192 74 / 43%);
+  --color-danger: #ff92a9;
+  --color-danger-soft: rgb(245 104 134 / 9%);
+  --color-danger-border: rgb(255 120 154 / 35%);
+  --color-success-solid: #187657;
+  --status-v-text: #90bcff;
+  --status-v-bg: rgb(72 140 255 / 14%);
+  --status-v-line: rgb(102 165 255 / 40%);
+  --status-p-text: #ffce76;
+  --status-p-bg: rgb(255 190 79 / 12%);
+  --status-p-line: rgb(245 182 81 / 42%);
+  --status-f-text: #6ce1b5;
+  --status-f-bg: rgb(44 211 159 / 11%);
+  --status-f-line: rgb(63 202 150 / 44%);
+  --color-overlay: rgb(3 6 13 / 66%);
 
-  /* Tráº¡ng thÃ¡i chung: chá»¯ / ná»n / viá»n */
-  --color-warning: #946b00;
-  --color-warning-soft: rgba(255, 204, 51, 0.14);
-  --color-warning-border: rgba(180, 130, 0, 0.38);
-  --color-danger: #bd3152;
-  --color-danger-soft: rgba(230, 17, 77, 0.09);
-  --color-danger-border: rgba(190, 40, 78, 0.32);
+  --color-grid: rgb(178 203 232 / 9%);
+  --color-grid-strong: rgb(178 203 232 / 21%);
+  --color-weekend: rgb(149 176 230 / 5%);
 
-  /* Status cá»§a láº§n gá»­i: V xanh dÆ°Æ¡ng, P vÃ ng, F kem */
-  --status-v-text: #12649e;
-  --status-v-bg: rgba(30, 140, 215, 0.1);
-  --status-v-line: #68addb;
-  --status-p-text: #896300;
-  --status-p-bg: rgba(255, 204, 51, 0.14);
-  --status-p-line: #d3aa35;
-  --status-f-text: #247a50;
-  --status-f-bg: rgba(60, 168, 115, 0.11);
-  --status-f-line: #65b88d;
-
-  --color-overlay: rgba(0, 0, 0, 0.75);
-
-  /* LÆ°á»›i timeline */
-  --color-grid: rgba(23, 33, 47, 0.055);
-  --color-grid-strong: rgba(23, 33, 47, 0.13);
-  --color-weekend: rgba(23, 33, 47, 0.025);
-
-  /* Khoáº£ng cÃ¡ch (bá»™i sá»‘ 4px) */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -85,19 +72,17 @@
   --space-6: 2rem;
   --space-7: 3rem;
 
-  --radius-sm: 6px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 11px;
+  --radius-xl: 14px;
   --radius-pill: 999px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 26px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 0 0 1px rgba(15, 23, 42, 0.1), 0 24px 60px rgba(15, 23, 42, 0.2);
+  --shadow-card: 0 2px 5px rgb(0 0 0 / 10%);
+  --shadow-lg: 0 12px 36px rgb(0 0 0 / 36%);
 
   --control-height: 2.25rem;
   --control-height-sm: 1.875rem;
   --sidebar-width: 13.75rem;
   --page-width: 90rem;
 }
-

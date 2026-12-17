@@ -71,7 +71,7 @@ export function ImportPage() {
   return (
     <div className="import-page">
       <header>
-        <Link className="back" to="/du-an">
+        <Link className="back" to="/project-management">
           <Icon name="left" />
           Projects
         </Link>
@@ -137,14 +137,11 @@ function Done({ result, onAgain }: { result: ImportSummary; onAgain: () => void 
           {result.item_count} drawing entries sent).
         </p>
         <div className="actions">
-          <Link className="btn primary" to="/">
+          <Link className="btn primary" to="/timeline">
             Open timeline
           </Link>
           <Link className="btn" to={`/lan-gui?${query}`}>
             View submissions
-          </Link>
-          <Link className="btn" to={`/ban-ve?${query}`}>
-            View drawings
           </Link>
           <button type="button" className="ghost" onClick={onAgain}>
             Add another project

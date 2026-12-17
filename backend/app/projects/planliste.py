@@ -216,6 +216,19 @@ def _check_unique_codes(drawings: list[Drawing], errors: list[str]) -> None:
             errors.append(f"Drawing code {code} appears more than once, on rows {', '.join(map(str, rows))}.")
 
 
+def _last_send_column(sheet: Worksheet) -> int:
+    """Only accept consecutive extra send headers, never arbitrary company notes."""
+    last = LAST_SEND_COLUMN
+    while last < sheet.max_column:
+        column = last + 1
+        if _integer(sheet.cell(6, column).value) != column - FIRST_SEND_COLUMN + 1:
+            break
+        if not _send_date(sheet, column):
+            break
+        last = column
+    return last
+
+
 def _read_sends(
     sheet: Worksheet, drawings: list[Drawing], errors: list[str], warnings: list[str]
 ) -> list[Send]:
@@ -224,7 +237,7 @@ def _read_sends(
     column_by_nr: dict[int, str] = {}
     defaulted_columns: defaultdict[tuple[str, int, str], list[str]] = defaultdict(list)
 
-    for column in range(FIRST_SEND_COLUMN, LAST_SEND_COLUMN + 1):
+    for column in range(FIRST_SEND_COLUMN, _last_send_column(sheet) + 1):
         letter = get_column_letter(column)
         nr_cell = sheet.cell(6, column)
         if _text(nr_cell) is None:
@@ -292,7 +305,7 @@ def _warn_ignored_cells(
     """Báo các ô index sẽ không được nạp, để không mất lịch sử mà người dùng không biết."""
     drawing_rows = [drawing.excel_row for drawing in drawings]
     skipped_numbers = {row.excel_row for row in other_rows}
-    for column in range(FIRST_SEND_COLUMN, LAST_SEND_COLUMN + 1):
+    for column in range(FIRST_SEND_COLUMN, _last_send_column(sheet) + 1):
         has_nr = _text(sheet.cell(6, column)) is not None
         rows = skipped_numbers if has_nr else [*drawing_rows, *skipped_numbers]
         ignored = sorted(row for row in rows if _text(sheet.cell(row, column)) is not None)

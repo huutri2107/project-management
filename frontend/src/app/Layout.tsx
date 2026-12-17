@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 
 import { DatabaseStatus } from './DatabaseStatus'
@@ -5,21 +6,37 @@ import { Icon } from '../shared/components/Icon'
 import { ResizeHandle } from '../shared/components/ResizeHandle'
 
 export function Layout() {
+  const [compact, setCompact] = useState(false)
+  const toggleLabel = compact ? 'Expand sidebar' : 'Collapse sidebar'
+
   return (
     <div className="app">
-      <header className="sidebar">
+      <header className={compact ? 'sidebar compact' : 'sidebar'}>
+        <div className="sidebar-heading">
+          <span>Workspace</span>
+          <button
+            type="button"
+            className="ghost icon-button"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            aria-expanded={!compact}
+            onClick={() => setCompact(!compact)}
+          >
+            <Icon name="sidebar" />
+          </button>
+        </div>
         <nav aria-label="Main">
-          <NavLink to="/du-an">
-            <Icon name="folder" />
-            Project Dashboard
+          <NavLink to="/project-management" aria-label="Project Dashboard" title="Project Dashboard">
+            <Icon name="dashboard" />
+            <span>Project Dashboard</span>
           </NavLink>
-          <NavLink to="/lan-gui">
+          <NavLink to="/lan-gui" aria-label="Submissions" title="Submissions">
             <Icon name="send" />
-            Submissions
+            <span>Submissions</span>
           </NavLink>
-          <NavLink to="/" end>
+          <NavLink to="/timeline" aria-label="Timeline" title="Timeline">
             <Icon name="timeline" />
-            Timeline
+            <span>Timeline</span>
           </NavLink>
         </nav>
         <div className="sidebar-footer">

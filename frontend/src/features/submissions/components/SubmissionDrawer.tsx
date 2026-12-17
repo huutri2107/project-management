@@ -1,4 +1,4 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 
 import {
   deleteSubmission,
@@ -99,13 +99,13 @@ export function SubmissionDrawer({ projects, id, justCreated, onDeleted, onClose
             className="primary"
             disabled={!editCanSave || editSaving}
           >
-            {editSaving ? 'Savingâ€¦' : 'Save changes'}
+            {editSaving ? 'Saving…' : 'Save changes'}
           </button>
         </div>
       ) : footer}
     >
       {error && <ErrorMessage error={error} onRetry={reload} />}
-      {!data && !error && <Skeleton label="Loading submissionâ€¦" />}
+      {!data && !error && <Skeleton label="Loading submission…" />}
       {data && (
         <>
           {justCreated && (

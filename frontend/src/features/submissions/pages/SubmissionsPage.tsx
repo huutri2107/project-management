@@ -26,10 +26,23 @@ export function SubmissionsPage() {
   )
 
   return (
-    <div className="page-wide list-page">
+    <div className="page-wide list-page submissions-page">
       <PageHeader
         title="Submissions"
-        description="Open a row for details, or print its PDF right from the row."
+        actions={ready && (
+          <>
+            <span role="status">
+              {filtered.length === submissions.length
+                ? plural(submissions.length, 'submission')
+                : `${filtered.length} of ${plural(submissions.length, 'submission')}`}
+            </span>
+            <ProjectFilter
+              projects={projects}
+              selected={filter}
+              onChange={workspace.setFilter}
+            />
+          </>
+        )}
       />
       {error && <ErrorMessage error={error} onRetry={reload} />}
       {!loaded && !error && <Skeleton label="Loading submissions…" rows={8} />}
@@ -37,18 +50,6 @@ export function SubmissionsPage() {
 
       {ready && (
         <>
-          <div className="list-toolbar">
-            <ProjectFilter
-              projects={projects}
-              selected={filter}
-              onChange={workspace.setFilter}
-            />
-            <span role="status">
-              {filtered.length === submissions.length
-                ? plural(submissions.length, 'submission')
-                : `${filtered.length} of ${plural(submissions.length, 'submission')}`}
-            </span>
-          </div>
           <SubmissionFilters filters={filters} onChange={setFilters} />
           <SubmissionTable
             submissions={filtered}

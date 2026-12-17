@@ -84,8 +84,8 @@ export function TimelinePage() {
   async function moveSubmissionDate(id: number, submissionDate: string) {
     setDurationError(undefined)
     try {
-      await updateSubmissionDate(id, submissionDate)
-      reload()
+      const updated = await updateSubmissionDate(id, submissionDate)
+      workspace.refreshSubmission(updated)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not move submission.'
       setDurationError(message)
@@ -126,7 +126,7 @@ export function TimelinePage() {
         Add a project from its Planliste Excel file, then record what you send and print the PDF.
       </p>
       <div className="actions">
-        <Link className="btn primary" to="/du-an/nap-file">
+        <Link className="btn primary" to="/project-management/nap-file">
           <Icon name="plus" />
           Add project
         </Link>

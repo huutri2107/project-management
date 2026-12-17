@@ -9,9 +9,9 @@ from urllib.parse import quote
 from fastapi import APIRouter, File, HTTPException, Path as ApiPath, Query, Response, UploadFile
 from openpyxl import load_workbook
 
-from app.core.config import get_settings
 from app.core.db import DbConnection, DbId
-from app.export.bills import MEDIA_TYPES, export_bills
+from app.export.bills import MEDIA_TYPES, export_bills, hours_file
+from app.export.dashboard import HourTotals, ProjectDashboard, all_project_hours, project_dashboard
 from app.export.pdf_export import (
     export_monthly_planliste_xlsx,
     export_project_planliste_xlsx,
@@ -22,11 +22,16 @@ from app.submissions.service import submission_not_found
 
 router = APIRouter(tags=["export"])
 MAX_HOURS_FILE_BYTES = 25 * 1024 * 1024
-HOURS_DIR = "collecting-hours"
 
 
-def _hours_file(submission_id: int, extension: str) -> FilePath:
-    return get_settings().data_dir / HOURS_DIR / f"{submission_id}.{extension}"
+@router.get("/dashboard/hours", tags=["projects"])
+def dashboard_hours(conn: DbConnection) -> HourTotals:
+    return all_project_hours(conn)
+
+
+@router.get("/projects/{project_id}/dashboard", tags=["projects"])
+def dashboard(project_id: str, conn: DbConnection) -> ProjectDashboard:
+    return project_dashboard(conn, project_id)
 
 
 @router.post("/submissions/{submission_id}/collecting-hours", status_code=201)
@@ -55,9 +60,8 @@ def upload_collecting_hours(
     except Exception:
         raise HTTPException(422, "The selected file is not a valid Excel workbook.") from None
 
-    directory = get_settings().data_dir / HOURS_DIR
-    directory.mkdir(parents=True, exist_ok=True)
-    destination = _hours_file(submission_id, extension)
+    destination = hours_file(submission_id, extension)
+    destination.parent.mkdir(parents=True, exist_ok=True)
     old = conn.execute(
         "SELECT file_extension FROM collecting_hours_files WHERE submission_id = %s",
         (submission_id,),
@@ -71,7 +75,7 @@ def upload_collecting_hours(
         (submission_id, extension, FilePath(file.filename or f"collecting-hours.{extension}").name),
     )
     if old and old["file_extension"] != extension:
-        _hours_file(submission_id, old["file_extension"]).unlink(missing_ok=True)
+        hours_file(submission_id, old["file_extension"]).unlink(missing_ok=True)
     return {"uploaded": True}
 
 
@@ -92,7 +96,7 @@ def download_bills(
     if not row["file_extension"]:
         raise HTTPException(409, "Upload a Collecting hours workbook before exporting bills.")
     filename, content = export_bills(
-        _hours_file(submission_id, row["file_extension"]),
+        hours_file(submission_id, row["file_extension"]),
         row["extra_charge_id"],
         output_format,
         row["submission_date"],

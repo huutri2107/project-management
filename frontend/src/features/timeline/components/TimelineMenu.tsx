@@ -16,17 +16,16 @@ export interface MenuTarget {
 
 interface Props {
   target: MenuTarget
-  today: string
   visibility: TimelineVisibility
   onClose: () => void
   onDuplicate: (id: number) => Promise<void>
   onDelete: (id: number) => Promise<void>
 }
 
-export function TimelineMenu({ target, today, visibility, onClose, onDuplicate, onDelete }: Props) {
+export function TimelineMenu({ target, visibility, onClose, onDuplicate, onDelete }: Props) {
   const menu = useRef<HTMLDivElement>(null)
   const { x, y, submission } = target
-  const past = submission && submission.submission_date < today
+  const canHide = submission && visibility.canHide(submission.submission_id)
   const canUnhide = visibility.hidden.size > 0
 
   useLayoutEffect(() => {
@@ -90,28 +89,28 @@ export function TimelineMenu({ target, today, visibility, onClose, onDuplicate, 
             Duplicate
           </button>
         )}
-        {submission && past && (
-          <>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={action(() => visibility.hide(submission.submission_id))}
-            >
-              <Icon name="eyeOff" />
-              Hide
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              title="Hide all past submissions on Timeline"
-              onClick={action(visibility.hideAll)}
-            >
-              <Icon name="timeline" />
-              Hide all
-            </button>
-          </>
+        {submission && canHide && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={action(() => visibility.hide(submission.submission_id))}
+          >
+            <Icon name="eyeOff" />
+            Hide
+          </button>
         )}
-        {(past || canUnhide) && (
+        {submission && visibility.isPast(submission) && (
+          <button
+            type="button"
+            role="menuitem"
+            title="Hide only submissions before today on Timeline"
+            onClick={action(visibility.hideAll)}
+          >
+            <Icon name="timeline" />
+            Hide all
+          </button>
+        )}
+        {(canHide || canUnhide) && (
           <button
             type="button"
             role="menuitem"

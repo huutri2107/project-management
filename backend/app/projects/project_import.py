@@ -4,36 +4,22 @@ File Excel gốc được giữ trong `data_dir` để làm mẫu xuất PDF. Da
 tên file suy ra từ Projekt ID, lấy bằng `template_file()`.
 """
 
-import hashlib
 import logging
-import re
 from datetime import datetime, timezone
-from pathlib import Path
 
 import psycopg
 
-from app.core.config import get_settings
 from app.core.db import Connection, connect
 from app.projects.planliste import Planliste, PlanlisteError, read_planliste
 from app.projects.service import project_not_found
+from app.projects.template_sources import estimate_file, template_file
 
-TEMPLATE_DIR = "templates"
 logger = logging.getLogger("uvicorn.error")
 
 
 class ProjectExists(Exception):
     def __init__(self, project_id: str) -> None:
         super().__init__(f"Project {project_id} already exists and cannot be imported again.")
-
-
-def template_file(project_id: str) -> Path:
-    """File gốc của dự án: phần đọc được chỉ gồm ký tự an toàn, thêm mã băm để hai ID không trùng file.
-
-    Luôn mang đuôi .xlsm, kể cả khi tải lên .xlsx: openpyxl và LibreOffice nhận dạng theo nội dung.
-    """
-    safe_id = re.sub(r"[^A-Za-z0-9._-]+", "_", project_id)[:80]
-    digest = hashlib.sha256(project_id.encode()).hexdigest()[:8]
-    return get_settings().data_dir / TEMPLATE_DIR / f"{safe_id}_{digest}.xlsm"
 
 
 def check_new_project(conn: Connection, project_id: str) -> None:
@@ -138,6 +124,7 @@ def save_project(conn: Connection, planliste: Planliste, content: bytes) -> None
     _insert_project(conn, planliste)
     try:
         file.parent.mkdir(parents=True, exist_ok=True)
+        file.with_suffix(".sources.json").unlink(missing_ok=True)
         file.write_bytes(content)
         _insert_sheet(conn, planliste)
         _insert_sends(conn, planliste)
@@ -161,7 +148,10 @@ def delete_project(conn: Connection, project_id: str) -> None:
         for table in ("submissions", "drawing_sections", "drawings", "projects"):
             conn.execute(f"DELETE FROM {table} WHERE project_id = %s", (project_id,))
     # Sau khi commit: xoá database lỗi thì dự án còn nguyên file mẫu
-    template_file(project_id).unlink(missing_ok=True)
+    file = template_file(project_id)
+    file.unlink(missing_ok=True)
+    file.with_suffix(".sources.json").unlink(missing_ok=True)
+    estimate_file(project_id).unlink(missing_ok=True)
 
 
 def _insert_project(conn: Connection, planliste: Planliste) -> None:

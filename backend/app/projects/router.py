@@ -20,6 +20,7 @@ from app.projects.schemas import (
     DrawingMove,
     DrawingOut,
     DrawingUpdate,
+    EstimatedPlanliste,
     ImportPreview,
     ImportSummary,
     Project,
@@ -47,6 +48,12 @@ def get_project(
     before_submission_id: int | None = Query(default=None, ge=1),
 ) -> dict[str, Any]:
     return service.get_project(conn, project_id, before_submission_id)
+
+
+@router.post("/projects/{project_id}/estimated-planliste", status_code=201, tags=["projects"])
+def set_estimate(project_id: str, data: EstimatedPlanliste, conn: DbConnection) -> EstimatedPlanliste:
+    service.set_estimated_count(conn, project_id, data.drawing_count)
+    return data
 
 
 @router.delete("/projects/{project_id}", status_code=204, tags=["projects"])

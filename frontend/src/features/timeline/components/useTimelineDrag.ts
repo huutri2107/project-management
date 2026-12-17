@@ -11,8 +11,7 @@ interface Options {
   duration: number
   top: number
   bounds: { min: number; max: number }
-  onDropTop: (top: number) => void
-  onDropDate: (date: string) => void
+  onDrop: (date: string, top: number) => void
   onResize: (duration: number, anchor: DurationAnchor) => void
   onStart: () => void
   saving: boolean
@@ -23,7 +22,7 @@ interface Drag {
   x: number
   y: number
   mode: Mode
-  axis?: 'x' | 'y'
+  started: boolean
   frame?: number
   dx: number
   dy: number
@@ -64,7 +63,7 @@ export function useTimelineDrag(options: Options) {
     }
     window.addEventListener('keydown', escape)
     const current: Drag = {
-      pointer, mode, x: event.clientX, y: event.clientY, dx: 0, dy: 0,
+      pointer, mode, started: false, x: event.clientX, y: event.clientY, dx: 0, dy: 0,
       cleanup() {
         if (current.frame !== undefined) cancelAnimationFrame(current.frame)
         window.removeEventListener('keydown', escape)
@@ -92,18 +91,17 @@ export function useTimelineDrag(options: Options) {
     if (!current || event.pointerId !== current.pointer) return
     const dx = event.clientX - current.x
     const dy = event.clientY - current.y
-    if (!current.axis) {
+    if (!current.started) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 3) return
-      current.axis = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x'
+      current.started = true
       suppressClick.current = true
+      // A vertical start near an edge still grabs the bar instead of resizing it.
+      if (Math.abs(dy) > Math.abs(dx)) current.mode = 'move'
     }
-    // A small sideways wobble, or starting near a resize handle, must not
-    // permanently lock a downward gesture to the date axis.
-    if (Math.abs(dy) > Math.abs(dx) * 1.5 && Math.abs(dy) >= 6) current.axis = 'y'
-    if (Math.abs(dx) > Math.abs(dy) * 1.5 && Math.abs(dx) >= 6) current.axis = 'x'
-    current.dx = current.axis === 'x' ? dx : 0
-    current.dy = current.axis === 'y' ? Math.min(bounds.max - top, Math.max(bounds.min - top, dy)) : 0
-    if (current.axis === 'x' && current.mode !== 'move') {
+    if (current.mode === 'move') {
+      current.dx = dx
+      current.dy = Math.min(bounds.max - top, Math.max(bounds.min - top, dy))
+    } else {
       const sign = current.mode === 'start' ? 1 : -1
       // For resize, dx represents the width change, regardless of which edge is held.
       current.dx = Math.max((1 - duration) * dayWidth, Math.min((365 - duration) * dayWidth, dx * sign))
@@ -115,15 +113,13 @@ export function useTimelineDrag(options: Options) {
     current.frame = undefined
     const el = card.current
     if (!el || drag.current !== current) return
-    const { dx, dy } = current
-    const mode = current.axis === 'y' ? 'move' : current.mode
+    const { mode, dx, dy } = current
     const days = Math.round(dx / dayWidth)
     el.dataset.drag = mode
-    if (current.axis === 'y') delete el.dataset.dragLabel
-    if (mode === 'move' && current.mode !== 'move') el.style.removeProperty('--drag-width')
     if (mode === 'move') {
       el.style.transform = translate(dx, dy)
-      if (current.axis === 'x') el.dataset.dragLabel = formatDate(fromDay(toDay(date) + days))
+      if (days) el.dataset.dragLabel = formatDate(fromDay(toDay(date) + days))
+      else delete el.dataset.dragLabel
     } else {
       el.style.setProperty('--drag-width', `${Math.max(8, duration * dayWidth - 4 + dx)}px`)
       el.style.transform = translate(mode === 'end' ? -dx : 0, 0)
@@ -145,17 +141,13 @@ export function useTimelineDrag(options: Options) {
     cancel()
     if (!current) return
     const { mode, dx, dy } = current
-    if (current.axis === 'y') {
-      if (dy) options.onDropTop(top + dy)
-      return
-    }
     const days = Math.round(dx / dayWidth)
     if (mode !== 'move') {
       if (days) options.onResize(duration + days, mode)
       return
     }
 
-    if (days) options.onDropDate(fromDay(toDay(date) + days))
+    if (days || dy) options.onDrop(fromDay(toDay(date) + days), top + dy)
 
     // Ease only the last few pixels into place. Never interpolate behind the pointer.
     const x = dx - days * dayWidth

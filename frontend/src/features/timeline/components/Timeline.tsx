@@ -130,7 +130,7 @@ export function Timeline(props: Props) {
               <div className="tl-row tl-fill">
                 <div className="tl-label">
                   {projects.length > 0 && (
-                    <Link className="add-tile" to="/du-an/nap-file">
+                    <Link className="add-tile" to="/project-management/nap-file">
                       <Icon name="plus" />
                       Add project
                     </Link>
@@ -158,16 +158,18 @@ export function Timeline(props: Props) {
 
       <footer className="tl-legend">
         {projects.length > 0 && (
-          <p>
-            Right-click an empty cell and choose New. Drag a bar to move it or drag an edge to resize.
-          </p>
+          <>
+            <span className="past">Past</span>
+            <span>Submission</span>
+            <span className="extra">Extra charges</span>
+            <p>Right-click a blank cell to create a submission. Drag a bar to move it or an edge to resize.</p>
+          </>
         )}
       </footer>
       {tip && !menu && <CardTooltip tip={tip} />}
       {menu && (
         <TimelineMenu
           target={menu}
-          today={today}
           visibility={props.visibility}
           onClose={() => setMenu(undefined)}
           onDuplicate={props.onDuplicate}

@@ -27,5 +27,10 @@ export function useAsync<T>(load: (signal: AbortSignal) => Promise<T>, deps: Dep
   }, [...deps, version])
 
   const reload = useCallback(() => setVersion((value) => value + 1), [])
-  return { ...state, reload }
+  const updateData = useCallback((update: (current: T) => T) => {
+    setState((current) => current.data === undefined
+      ? current
+      : { ...current, data: update(current.data) })
+  }, [])
+  return { ...state, reload, updateData }
 }

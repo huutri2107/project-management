@@ -1,5 +1,5 @@
 import {
-  useEffect,
+  useLayoutEffect,
   useState,
   type KeyboardEvent,
   type SyntheticEvent,
@@ -40,10 +40,14 @@ export function TimelineCard(props: Props) {
   const { submission_id, project_id, versand_nr, subject, status, drawing_count, additional_cost } = submission
   // Keep the whole displayed interval until the refreshed list catches up, including
   // when another drag starts immediately after resizing the right edge.
-  const [pending, setPending] = useState<{ date: string; duration: number }>()
+  const [pending, setPending] = useState<{ date: string; duration: number; offset?: number }>()
   const [saving, setSaving] = useState(false)
   const displayedDate = pending?.date ?? submission.submission_date
   const duration = pending?.duration ?? submission.duration_days
+  // Hold the drop position relative to the project, even if the new date changes the lane count.
+  const top = pending?.offset === undefined
+    ? props.top
+    : Math.min(props.bounds.max, props.bounds.min + pending.offset)
   const width = Math.max(8, duration * props.dayWidth - 4)
   const startShift = pending
     ? toDay(displayedDate) - toDay(submission.submission_date) + submission.duration_days - duration
@@ -53,11 +57,12 @@ export function TimelineCard(props: Props) {
     displayedDate,
   )}, ${durationLabel}, status ${status} ${STATUS[status].label}, ${plural(drawing_count, 'drawing')}`
 
-  useEffect(() => {
-    if (pending?.date === submission.submission_date && pending.duration === submission.duration_days) {
-      setPending(undefined)
-    }
-  }, [pending, submission.submission_date, submission.duration_days])
+  useLayoutEffect(() => {
+    if (pending?.date !== submission.submission_date || pending.duration !== submission.duration_days) return
+    // Resolve collisions against the destination date, before painting the refreshed row.
+    if (pending.offset !== undefined) props.onMoveTop(submission_id, top)
+    setPending(undefined)
+  }, [pending, submission.submission_date, submission.duration_days, props.onMoveTop, submission_id, top])
 
   const showTip = (event: SyntheticEvent) => {
     if (moveDrag.current) return
@@ -71,7 +76,7 @@ export function TimelineCard(props: Props) {
   async function saveDuration(days: number, anchor: DurationAnchor) {
     if (days === duration || saving) return
     const date = anchor === 'start' ? fromDay(toDay(displayedDate) + days - duration) : displayedDate
-    setPending({ date, duration: days })
+    setPending({ date, duration: days, offset: pending?.offset })
     setSaving(true)
     try {
       await onResizeDuration(submission_id, days, anchor)
@@ -95,14 +100,19 @@ export function TimelineCard(props: Props) {
     dayWidth: props.dayWidth,
     date: displayedDate,
     duration,
-    top: props.top,
+    top,
     bounds: props.bounds,
     saving,
     onStart: hideTip,
     onResize: saveDuration,
-    onDropTop: (top) => props.onMoveTop(submission_id, top),
-    onDropDate(date) {
-      setPending({ date, duration })
+    onDrop(date, droppedTop) {
+      const offset = droppedTop - props.bounds.min
+      if (date === displayedDate) {
+        if (pending) setPending({ ...pending, offset })
+        else props.onMoveTop(submission_id, droppedTop)
+        return
+      }
+      setPending({ date, duration, offset })
       setSaving(true)
       void onMoveDate(submission_id, date)
         .catch(() => setPending(pending))
@@ -121,13 +131,13 @@ export function TimelineCard(props: Props) {
         displayedDate < props.today && 'is-past',
         selected && 'selected',
         highlight && 'highlight',
-        props.top - props.bounds.min < 34 && 'label-below',
+        top - props.bounds.min < 34 && 'label-below',
       ]
         .filter(Boolean)
         .join(' ')}
       style={{
         left: props.left + startShift * props.dayWidth,
-        top: props.top,
+        top,
         height: props.height,
         width: `var(--drag-width, ${width}px)`,
       }}
