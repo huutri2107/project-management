@@ -12,6 +12,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime
 from io import BytesIO
+from types import SimpleNamespace
 
 from openpyxl import load_workbook
 from openpyxl.utils import column_index_from_string, get_column_letter
@@ -46,6 +47,31 @@ class PlanlisteError(ValueError):
         if len(errors) > len(shown):
             shown.append(f"... and {len(errors) - len(shown)} more errors.")
         super().__init__("\n".join(shown))
+
+
+@dataclass(frozen=True)
+class _CellValue:
+    value: object = None
+    number_format: str = "General"
+
+
+class _ParsedSheet:
+    """Small sparse cell map so large formatted workbooks don't inflate RAM in openpyxl."""
+
+    def __init__(self, cells: dict[tuple[int, int], _CellValue], max_row: int, max_column: int):
+        self._cells = cells
+        self.max_row = max_row
+        self.max_column = max_column
+        self.row_dimensions = defaultdict(lambda: SimpleNamespace(hidden=False))
+
+    def __getitem__(self, reference: str) -> _CellValue:
+        from openpyxl.utils.cell import coordinate_to_tuple
+
+        row, column = coordinate_to_tuple(reference)
+        return self.cell(row, column)
+
+    def cell(self, row: int, column: int) -> _CellValue:
+        return self._cells.get((row, column), _CellValue())
 
 
 @dataclass(frozen=True)
@@ -149,10 +175,10 @@ def read_drawing_codes(content: bytes) -> dict[int, str]:
     return {number: code for number, code in codes.items() if code is not None}
 
 
-def _open(content: bytes) -> tuple[Worksheet, set[int]]:
-    """Trả về sheet (giá trị đã tính) và các dòng có công thức ở cột C (dòng đếm bản vẽ)."""
+def _open(content: bytes) -> tuple[_ParsedSheet, set[int]]:
+    """Stream the workbook twice; never expand its formatted blank cells into a full workbook."""
     try:
-        workbook = load_workbook(BytesIO(content), data_only=True)
+        workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
         formulas = load_workbook(BytesIO(content), read_only=True, data_only=False)
     except Exception as exc:  # openpyxl ném nhiều loại lỗi khác nhau với file hỏng
         raise PlanlisteError(
@@ -161,6 +187,12 @@ def _open(content: bytes) -> tuple[Worksheet, set[int]]:
     try:
         if SHEET_NAME not in workbook.sheetnames:
             raise PlanlisteError([f'The file has no sheet "{SHEET_NAME}".'])
+        worksheet = workbook[SHEET_NAME]
+        cached_cells: dict[tuple[int, int], _CellValue] = {}
+        for row in worksheet.iter_rows():
+            for cell in row:
+                if cell.value is not None:
+                    cached_cells[(cell.row, cell.column)] = _CellValue(cell.value, cell.number_format)
         formula_rows = {
             row
             for row, (value,) in enumerate(
@@ -170,7 +202,8 @@ def _open(content: bytes) -> tuple[Worksheet, set[int]]:
         }
     finally:
         formulas.close()
-    return workbook[SHEET_NAME], formula_rows
+        workbook.close()
+    return _ParsedSheet(cached_cells, worksheet.max_row, worksheet.max_column), formula_rows
 
 
 def _read_sheet(
