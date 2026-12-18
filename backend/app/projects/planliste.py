@@ -188,8 +188,26 @@ def _open(content: bytes) -> tuple[_ParsedSheet, set[int]]:
         if SHEET_NAME not in workbook.sheetnames:
             raise PlanlisteError([f'The file has no sheet "{SHEET_NAME}".'])
         worksheet = workbook[SHEET_NAME]
+        # Some Planliste workbooks format thousands of unused columns. Only scan
+        # through the last column that has a submission number on row 6 (and at
+        # least the standard G:AU range), otherwise read_only still iterates all
+        # formatted blank cells and can take minutes on the hosted service.
+        header_values = next(
+            worksheet.iter_rows(
+                min_row=6,
+                max_row=6,
+                min_col=1,
+                max_col=worksheet.max_column,
+                values_only=True,
+            ),
+            (),
+        )
+        relevant_max_column = max(
+            LAST_SEND_COLUMN,
+            max((column for column, value in enumerate(header_values, start=1) if value is not None), default=0),
+        )
         cached_cells: dict[tuple[int, int], _CellValue] = {}
-        for row in worksheet.iter_rows():
+        for row in worksheet.iter_rows(max_col=relevant_max_column):
             for cell in row:
                 if cell.value is not None:
                     cached_cells[(cell.row, cell.column)] = _CellValue(cell.value, cell.number_format)
@@ -203,7 +221,7 @@ def _open(content: bytes) -> tuple[_ParsedSheet, set[int]]:
     finally:
         formulas.close()
         workbook.close()
-    return _ParsedSheet(cached_cells, worksheet.max_row, worksheet.max_column), formula_rows
+    return _ParsedSheet(cached_cells, worksheet.max_row, relevant_max_column), formula_rows
 
 
 def _read_sheet(
