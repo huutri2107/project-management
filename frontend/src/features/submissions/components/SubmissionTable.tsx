@@ -2,6 +2,7 @@ import { formatDate, monthName, toDay, weekdayShort } from '../../../shared/lib/
 import { StatusBadge } from '../../../shared/components/StatusBadge'
 import { plural } from '../../../shared/lib/text'
 import type { Submission } from '../api/submissions'
+import { ExcelButton } from './ExcelButton'
 import { PdfButton } from './PdfButton'
 import { CollectingHoursActions } from './CollectingHoursActions'
 
@@ -33,8 +34,8 @@ export function SubmissionTable({ submissions, selectedId, onOpen, onUploadCompl
             <th>ID Extra charges</th>
             <th>Overtime</th>
             <th className="num">Drawings</th>
-            <th>
-              <span className="sr-only">Print PDF</span>
+            <th className="submission-actions-heading">
+              <span>Planliste</span>
             </th>
           </tr>
         </thead>
@@ -86,7 +87,10 @@ export function SubmissionTable({ submissions, selectedId, onOpen, onUploadCompl
                   <td>{submission.overtime ? (submission.overtime_hours ? `${submission.overtime_hours} h` : '--') : ''}</td>
                   <td className="num">{submission.drawing_count}</td>
                   <td className="num" onClick={(event) => event.stopPropagation()}>
-                    <PdfButton target={submission} />
+                    <div className="submission-download-actions">
+                      <ExcelButton target={submission} />
+                      <PdfButton target={submission} />
+                    </div>
                   </td>
                 </tr>
               )

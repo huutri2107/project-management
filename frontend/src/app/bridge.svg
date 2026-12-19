@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="180" viewBox="0 0 800 180">
+  <defs>
+    <radialGradient id="sky" cx=".64" cy=".82" r=".82">
+      <stop stop-color="#3969ab"/>
+      <stop offset=".56" stop-color="#1b3966"/>
+      <stop offset="1" stop-color="#112442"/>
+    </radialGradient>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M0 28V0H28" fill="none" stroke="#76adfb" stroke-opacity=".16"/>
+    </pattern>
+    <pattern id="glass" width="7" height="10" patternUnits="userSpaceOnUse">
+      <path d="M0 0V10M2 3H6M2 7H6" stroke="#81aeeb" stroke-opacity=".32"/>
+    </pattern>
+    <pattern id="truss" width="12" height="6" patternUnits="userSpaceOnUse">
+      <path d="M0 0L6 6 12 0" stroke="#729ede" fill="none" stroke-width=".7"/>
+    </pattern>
+    <path id="skyline" d="M0 153V77h24v32h13V93h31V72h22V55h29v46h12V80h32v33h18V76h13v37h20V86h32v22h28V97h26V74h23v31h16V91h15v19h43V77h17V62h18v52h19V88h36v20h23v-8h62V76h14V59h30v51h17V92h24v31h29V86h16V68h28v44h9V98h25V62h23v91Z"/>
+    <g id="stays" stroke="currentColor" stroke-width=".95" fill="none">
+      <path d="M-202 116 0 4l202 112M-180 116 0 11l180 105M-158 116 0 18l158 98M-136 116 0 25l136 91M-114 116 0 32l114 84M-92 116 0 39l92 77M-70 116 0 46l70 70M-48 116 0 53l48 63"/>
+    </g>
+    <g id="pylon">
+      <use href="#stays" color="#83b5fd" opacity=".46" x="17" y="-4"/>
+      <path d="m14-4h6l3 157h-13Z" fill="#16315a" stroke="#78a0d5"/>
+      <path d="m0 1 18-5m-18 67 19-5" stroke="#9ebfe9" stroke-width="3"/>
+      <use href="#stays" color="#b2d8ff"/>
+      <path d="M-3 0H3L8 157H-8Z" fill="#1d4377" stroke="#98c3fa"/>
+      <path d="M-3 0H0L-1 157H-8Z" fill="#87b4ed"/>
+      <path d="M-13 115H13L6 134H-6Z" fill="#4d7aae" stroke="#9cceff"/>
+      <circle r="2" fill="#ffcd8a"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h800v180H0z"/>
+  <path fill="url(#grid)" d="M0 0h800v180H0z"/>
+  <g stroke="#84baff" fill="none" stroke-width=".7" opacity=".46">
+    <path d="M0 21H800M0 59H800M0 87H800M203 0V180M545 0V180M747 0V180" stroke-dasharray="4 5"/>
+    <path d="M763 21V137m-4-112 8-8m-8 124 8-8M203 11H545m-346 4 8-8m334 8 8-8"/>
+  </g>
+  <use href="#skyline" fill="#122b50" stroke="#7da9df" stroke-opacity=".38"/>
+  <use href="#skyline" fill="url(#glass)"/>
+  <path d="M0 151h800v29H0z" fill="#102547"/>
+  <path d="M0 152h800M110 165h121m-11-7h120m51 11h220m-68-10h147m-110 15h179M70 179h302" stroke="#7fbcff" opacity=".26"/>
+  <use href="#pylon" transform="translate(203 39) scale(.69 .81)"/>
+  <use href="#pylon" transform="translate(545 21)"/>
+  <path d="M0 117Q300 122 800 142v9Q300 128 0 123Z" fill="#132c4d" stroke="#86b6ef"/>
+  <path d="M0 115Q300 120 800 140" fill="none" stroke="#fbd39c" stroke-dasharray="2 8" stroke-width="1.6"/>
+  <path d="M0 117Q300 122 800 142v8Q300 128 0 123Z" fill="url(#truss)"/>
+</svg>

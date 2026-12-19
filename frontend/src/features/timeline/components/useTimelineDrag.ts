@@ -8,6 +8,7 @@ type Mode = 'move' | DurationAnchor
 interface Options {
   dayWidth: number
   date: string
+  locked: boolean
   duration: number
   top: number
   bounds: { min: number; max: number }
@@ -40,9 +41,9 @@ export function useTimelineDrag(options: Options) {
   const settling = useRef<Animation | undefined>(undefined)
 
   useEffect(() => () => {
-    drag.current?.cleanup()
+    cancel()
     settling.current?.cancel()
-  }, [])
+  }, [options.locked])
 
   function start(event: PointerEvent<HTMLElement>, mode: Mode) {
     if (event.button !== 0 || !event.isPrimary || options.saving || drag.current) return
@@ -98,6 +99,8 @@ export function useTimelineDrag(options: Options) {
       // A vertical start near an edge still grabs the bar instead of resizing it.
       if (Math.abs(dy) > Math.abs(dx)) current.mode = 'move'
     }
+    // On a past bar, distinguish a drag from a click without moving it or opening the editor.
+    if (options.locked) return
     if (current.mode === 'move') {
       current.dx = dx
       current.dy = Math.min(bounds.max - top, Math.max(bounds.min - top, dy))

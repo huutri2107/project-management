@@ -17,7 +17,7 @@ from fastapi import HTTPException
 from openpyxl import load_workbook
 from openpyxl.utils.datetime import to_excel
 
-from app.core.config import get_settings
+from app.core.db import workspace_dir
 from app.export.pdf_export import run_render_script
 
 TEMPLATE = Path(__file__).with_name("bills_template.xls")
@@ -109,7 +109,7 @@ def _read_hours(content: bytes) -> tuple[str, list[HourEntry]]:
 
 
 def hours_file(submission_id: int, extension: str) -> Path:
-    return get_settings().data_dir / "collecting-hours" / f"{submission_id}.{extension}"
+    return workspace_dir() / "collecting-hours" / f"{submission_id}.{extension}"
 
 
 @lru_cache(maxsize=256)

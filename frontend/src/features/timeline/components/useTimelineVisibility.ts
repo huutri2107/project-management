@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
+import { useWorkspaceKey } from '../../../shared/hooks/useWorkspaceKey'
 
 import type { Submission } from '../../submissions'
 
-const STORAGE_KEY = 'timeline.hiddenSubmissions'
-
-function readHidden(): Set<number> {
+function readHidden(key: string): Set<number> {
   try {
-    const ids: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
+    const ids: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
     if (Array.isArray(ids)) return new Set(ids.filter(Number.isSafeInteger))
   } catch {
     // Storage may be disabled or contain an invalid preference.
@@ -15,7 +14,8 @@ function readHidden(): Set<number> {
 }
 
 export function useTimelineVisibility(submissions: Submission[], today: string) {
-  const [saved, setSaved] = useState(readHidden)
+  const key = useWorkspaceKey('timeline.hiddenSubmissions')
+  const [saved, setSaved] = useState(() => readHidden(key))
   // Use the entire workspace, including projects outside the current filters.
   const hideable = useMemo(
     () => new Set(submissions.filter((s) => s.submission_date <= today).map((s) => s.submission_id)),
@@ -28,8 +28,8 @@ export function useTimelineVisibility(submissions: Submission[], today: string) 
   function save(ids: Set<number>) {
     setSaved(ids)
     try {
-      if (ids.size) localStorage.setItem(STORAGE_KEY, JSON.stringify([...ids]))
-      else localStorage.removeItem(STORAGE_KEY)
+      if (ids.size) localStorage.setItem(key, JSON.stringify([...ids]))
+      else localStorage.removeItem(key)
     } catch {
       // Visibility still works for this view when browser storage is unavailable.
     }

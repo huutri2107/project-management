@@ -94,21 +94,47 @@ def fill(doc, sheet, job):
     """Xoá trắng mọi lần gửi có trong file rồi ghi lại từ dữ liệu của job."""
     first = job["first_send_column"] - 1  # UNO đánh số từ 0
     last = job["last_send_column"] - 1
-    extra = max(0, job["send_count"] - (last - first + 1))
+    # A project template may already contain more than the standard G:AU send
+    # columns. Find its actual last used Versand column before deciding whether
+    # to insert columns; otherwise old headers survive beside the regenerated
+    # submissions and appear as duplicate Versand numbers in the PDF.
+    print_end = sheet.getPrintAreas()[0].EndColumn
+    header_end = max(last, print_end)
+    headers = sheet.getCellRangeByPosition(
+        first, SEND_HEADER_ROWS[0][0] - 1, header_end, SEND_HEADER_ROWS[0][0] - 1
+    ).getDataArray()[0]
+    used_send_columns = [
+        first + offset
+        for offset, value in enumerate(headers)
+        if isinstance(value, (int, float)) and value > 0 and int(value) == value
+    ]
+    existing_last = max([last, *used_send_columns])
+    existing_count = existing_last - first + 1
+    extra = max(0, job["send_count"] - existing_count)
 
     doc.lockControllers()
     doc.enableAutomaticCalculation(False)
     if extra:
         insert_send_columns(sheet, last, extra)
     end_row = sheet.getPrintAreas()[0].EndRow + 1
+    existing_last_after_insert = existing_last + extra if existing_last >= last else existing_last
+    new_last = first + job["send_count"] - 1
+    clear_last = max(last + extra, existing_last_after_insert, new_last)
     for top, bottom in (*SEND_HEADER_ROWS, (job["first_drawing_row"], end_row)):
-        sheet.getCellRangeByPosition(first, top - 1, last + extra, bottom - 1).clearContents(CELL_CONTENTS)
+        sheet.getCellRangeByPosition(first, top - 1, clear_last, bottom - 1).clearContents(CELL_CONTENTS)
     for row, column, value in job["cells"]:
         cell = sheet.getCellByPosition(column - 1, row - 1)
         if isinstance(value, str):
             cell.setString(value)
         else:
             cell.setValue(value)
+    if job.get("mark_column") is not None:
+        sheet.getCellRangeByPosition(
+            job["mark_column"] - 1,
+            SEND_HEADER_ROWS[0][0] - 1,
+            job["mark_column"] - 1,
+            end_row - 1,
+        ).CharColor = 0xFF0000
     # Phải bật lại trước calculateAll, nếu không định dạng có điều kiện (cột E) không được tính lại
     doc.enableAutomaticCalculation(True)
     doc.calculateAll()

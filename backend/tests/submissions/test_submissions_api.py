@@ -434,7 +434,7 @@ def test_submission_lists(client: TestClient, conn: psycopg.Connection, drawings
 
 
 @pytest.fixture
-def server(database: str) -> Iterator[str]:
+def server(database: str, as_owner: None) -> Iterator[str]:
     """Uvicorn thật, để nhiều request chạy đồng thời như khi dùng app."""
     server = uvicorn.Server(uvicorn.Config(app, port=0, lifespan="off", log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
@@ -450,7 +450,9 @@ def server(database: str) -> Iterator[str]:
 
 
 def post(url: str, data: dict) -> tuple[int, dict]:
-    request = urllib.request.Request(url, json.dumps(data).encode(), {"Content-Type": "application/json"})
+    request = urllib.request.Request(url, json.dumps(data).encode(), {
+        "Content-Type": "application/json", "X-Workspace-Request": "1",
+    })
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             return response.status, json.load(response)

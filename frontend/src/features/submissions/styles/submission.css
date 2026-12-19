@@ -809,6 +809,41 @@ button.row-open {
   border-color: var(--color-border);
 }
 
+.submissions-table .submission-download-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.submissions-table .submission-actions-heading {
+  text-align: center;
+}
+
+.submissions-table .submission-actions-heading > span {
+  display: inline-block;
+  transform: translateX(84px);
+}
+
+.submissions-table .excel-button {
+  min-width: 4.5rem;
+  background: transparent;
+  border-color: var(--color-border);
+}
+
+.submissions-table .excel-button.done {
+  border-color: var(--color-accent-line);
+  background: var(--color-bg-active);
+  color: var(--color-text);
+}
+
+.submissions-table .excel-button.error {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
 .charge-actions {
   display: grid;
   grid-template-columns: minmax(7rem, 27rem) 14.5rem;

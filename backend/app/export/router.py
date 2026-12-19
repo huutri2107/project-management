@@ -17,6 +17,7 @@ from app.export.pdf_export import (
     export_project_planliste_xlsx,
     export_submission_pdf,
     export_submission_xlsx,
+    monthly_planliste_available,
 )
 from app.submissions.service import submission_not_found
 
@@ -163,6 +164,22 @@ def download_project_planliste(project_id: str, conn: DbConnection) -> Response:
 
 
 @router.get(
+    "/projects/{project_id}/monthly-planliste-availability",
+    tags=["projects"],
+)
+def check_monthly_planliste_availability(
+    project_id: str,
+    conn: DbConnection,
+    month: Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")],
+) -> dict[str, bool]:
+    try:
+        month_start = datetime.strptime(month, "%Y-%m").date()
+    except ValueError:
+        raise HTTPException(422, "Month must use YYYY-MM format.") from None
+    return {"available": monthly_planliste_available(conn, project_id, month_start)}
+
+
+@router.get(
     "/projects/{project_id}/monthly-planliste.xlsx",
     response_class=Response,
     responses={200: {"content": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}}}},
@@ -172,7 +189,7 @@ def download_monthly_planliste(
     conn: DbConnection,
     month: Annotated[str, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")],
 ) -> Response:
-    """Export the Planliste through the chosen month and mark its first-sent drawings yellow."""
+    """Export through the month's last submission and highlight first-sent drawings in columns A:C."""
     try:
         month_start = datetime.strptime(month, "%Y-%m").date()
     except ValueError:

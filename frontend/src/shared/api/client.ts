@@ -1,6 +1,11 @@
 /** Mọi request tới backend đi qua đây. Đường dẫn truyền vào không có tiền tố /api. */
 
 const API_BASE = '/api'
+let sessionId: string | undefined
+
+export function bindSession(id: string | undefined) {
+  sessionId = id
+}
 
 export class ApiError extends Error {
   /** Mã HTTP; 0 nếu không gọi được máy chủ */
@@ -18,12 +23,18 @@ export class ApiError extends Error {
 async function request(path: string, init: RequestInit): Promise<Response> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}${path}`, init)
+    const headers = new Headers(init.headers)
+    headers.set('X-Workspace-Request', '1')
+    if (sessionId) headers.set('X-Workspace-Session', sessionId)
+    response = await fetch(`${API_BASE}${path}`, { ...init, headers, cache: 'no-store' })
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
     throw new ApiError('Cannot reach the server.', 0)
   }
   if (!response.ok) {
+    if (response.status === 401 && sessionId && path !== '/auth/password') {
+      window.location.replace('/login')
+    }
     const body: unknown = await response.json().catch(() => undefined)
     // FastAPI trả lỗi dạng { detail: "..." }
     const detail = (body as { detail?: unknown } | undefined)?.detail

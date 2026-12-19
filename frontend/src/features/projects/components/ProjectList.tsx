@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import type { Project } from '../api/projects'
 import { formatDate } from '../../../shared/lib/dates'
 import { Icon } from '../../../shared/components/Icon'
+import { ProjectSiteIcon } from '../../../shared/components/ProjectSiteIcon'
 import { DeleteProjectDialog } from './DeleteProjectDialog'
 import { EstimatedPlanliste } from './EstimatedPlanliste'
 
@@ -21,14 +22,13 @@ export function ProjectList({ projects, selectedId, onSelect, onChanged }: Props
     <ul className="project-list">
       {projects.map((project) => {
         const last = project.last_submission
+        const name = project.project_name !== project.project_id ? project.project_name : null
         return (
           <li
             key={project.project_id}
             className={selectedId === project.project_id ? 'chart-selected' : undefined}
           >
-            <span className="icon-tile">
-              <Icon name="folder" />
-            </span>
+            <ProjectSiteIcon className="project-list-icon" />
             <div className="project-title">
               <button
                 type="button"
@@ -39,24 +39,25 @@ export function ProjectList({ projects, selectedId, onSelect, onChanged }: Props
               >
                 {project.project_id}
               </button>
-              <small>
-                {project.project_name && project.project_name !== project.project_id && (
-                  <>{project.project_name}{project.recipient && ' · '}</>
-                )}
-                {project.recipient && `Recipient: ${project.recipient}`}
-              </small>
+              {(name || project.recipient) && (
+                <small>
+                  {name && <span>{name}</span>}
+                  {name && project.recipient && ' · '}
+                  {project.recipient && `Recipient: ${project.recipient}`}
+                </small>
+              )}
             </div>
             <dl>
               <div>
-                <dt>Drawings</dt>
+                <dt><Icon name="layers" /> Drawings</dt>
                 <dd>{project.drawing_count}</dd>
               </div>
               <div>
-                <dt>Submissions</dt>
+                <dt><Icon name="send" /> Submissions</dt>
                 <dd>{project.submission_count}</dd>
               </div>
               <div className="project-last">
-                <dt>Latest submission</dt>
+                <dt><Icon name="calendar" /> Latest submission</dt>
                 <dd>
                   {last ? (
                     <time dateTime={last.submission_date}>{formatDate(last.submission_date)}</time>

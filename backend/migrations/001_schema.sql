@@ -1,7 +1,7 @@
 -- Schema tối thiểu (docs/tasks/02-database-schema.md): database không lưu toạ độ hay cách trình bày của file Excel.
 -- Một lần gửi (submissions) gồm nhiều bản vẽ (submission_items), mỗi bản vẽ có index riêng.
 
-SET LOCAL search_path = public;
+-- The migration runner sets the workspace search_path before applying this file.
 
 CREATE TABLE projects (
     project_id   text PRIMARY KEY CHECK (project_id ~ '^\S(.*\S)?$'),

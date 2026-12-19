@@ -21,6 +21,10 @@ class Settings(BaseSettings):
 
     # SecretStr để mật khẩu không lọt vào log hay repr
     database_url: SecretStr = SecretStr("")
+    accounts_database_url: SecretStr = SecretStr("")
+    admin_setup_key: SecretStr = SecretStr("")
+    local_admin_setup: bool = False
+    secure_cookies: bool = False
     # Nơi lưu file Excel gốc (trong Docker là volume /app/data)
     data_dir: Path = BACKEND_DIR / "data"
     migrations_dir: Path = BACKEND_DIR / "migrations"

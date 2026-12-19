@@ -136,7 +136,7 @@ def _shared_formulas(root):
         f.attrib.clear()
 
 
-def _patch_row(row, source, target, line, values, refs, highlight):
+def _patch_row(row, source, target, line, values, refs, highlight, red_column, red_style):
     row.set("r", str(target))
     row.attrib.pop("spans", None)
     cells = {}
@@ -191,6 +191,13 @@ def _patch_row(row, source, target, line, values, refs, highlight):
             values[1] = data["name"]
     for col, value in values.items():
         _value(cells.setdefault(col, ET.Element("c")), value)
+    if red_column is not None and red_style is not None and target >= 6:
+        # Keep the source template's structure intact: only recolor populated
+        # cells in the chosen send column. In particular, do not create cells
+        # inside merged title rows or alter blank template cells.
+        cell = cells.get(red_column)
+        if cell is not None and any(cell.find(tag) is not None for tag in ("v", "is", "f")):
+            cell.set("s", red_style(cell.get("s", "0")))
     other = [node for node in row if node.tag != "c"]
     row[:] = []
     for col, cell in sorted(cells.items()):
@@ -219,6 +226,42 @@ def _yellow_style(styles):
         return cache[old]
 
     return highlight
+
+
+def _red_font_style(styles):
+    """Clone a cell style and its font, changing only the font color to red."""
+    fonts = styles.find("fonts")
+    formats = styles.find("cellXfs")
+    font_cache = {}
+    style_cache = {}
+
+    def mark(old):
+        if old not in style_cache:
+            fmt = deepcopy(formats[int(old)])
+            font_id = int(fmt.get("fontId", "0"))
+            if font_id not in font_cache:
+                font = deepcopy(fonts[font_id])
+                color = font.find("color")
+                if color is None:
+                    index = next(
+                        (i for i, child in enumerate(font) if child.tag in ("sz", "u", "vertAlign", "scheme")),
+                        len(font),
+                    )
+                    color = ET.Element("color")
+                    font.insert(index, color)
+                color.attrib.clear()
+                color.set("rgb", "FFFF0000")
+                font_cache[font_id] = len(fonts)
+                fonts.append(font)
+                fonts.set("count", str(len(fonts)))
+            fmt.set("fontId", str(font_cache[font_id]))
+            fmt.set("applyFont", "1")
+            style_cache[old] = str(len(formats))
+            formats.append(fmt)
+            formats.set("count", str(len(formats)))
+        return style_cache[old]
+
+    return mark
 
 
 def _metadata(root, refs):
@@ -308,7 +351,7 @@ def _package(archive, parts, refs):
     return ("xlsm" if macro else "xlsx"), output.getvalue()
 
 
-def build_workbook(content, sections, drawings, sends, items, send_cells, yellow_codes=()):
+def build_workbook(content, sections, drawings, sends, items, send_cells, yellow_codes=(), red_send_nr=None):
     """Use the same row mapping for the project, monthly and per-submission exports."""
     count = max((s["versand_nr"] for s in sends), default=0)
     lines, refs, slots = _layout(content, sections, drawings, count)
@@ -339,9 +382,14 @@ def build_workbook(content, sections, drawings, sends, items, send_cells, yellow
         _metadata(root, refs)
         _related_parts(archive, parts, main, refs, slots - refs.rows.keys())
         highlight = None
-        if yellow_codes:
+        red_style = None
+        red_column = FIRST_SEND_COLUMN + red_send_nr - 1 if red_send_nr is not None else None
+        if yellow_codes or red_column is not None:
             parts["xl/styles.xml"] = _xml(archive.read("xl/styles.xml"))
+        if yellow_codes:
             highlight = _yellow_style(parts["xl/styles.xml"])
+        if red_column is not None:
+            red_style = _red_font_style(parts["xl/styles.xml"])
         body = root.find("sheetData")
         source_rows = {int(row.attrib["r"]): row for row in body.findall("row")}
         # Make all copies before updating any source cells.
@@ -360,6 +408,6 @@ def build_workbook(content, sections, drawings, sends, items, send_cells, yellow
         for target, (source, row) in sorted(output_rows.items()):
             line = lines.get(target)
             yellow = highlight if line and line.data.get("drawing_code") in yellow_codes else None
-            _patch_row(row, source, target, line, values[target], refs, yellow)
+            _patch_row(row, source, target, line, values[target], refs, yellow, red_column, red_style)
             body.append(row)
         return _package(archive, parts, refs)

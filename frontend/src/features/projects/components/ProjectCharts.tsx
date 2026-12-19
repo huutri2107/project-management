@@ -89,7 +89,7 @@ function TeamParticipation({ teams, metric }: {
   const noun = submissions ? 'Submission' : 'Drawing'
 
   return (
-    <section className="chart-teams">
+    <section className="chart-teams chart-team-card">
       <h3>{submissions ? 'Submissions by team' : 'Submitted drawings by team'}</h3>
       {total ? (
         <Ring rows={rows} value={total} caption={total === 1 ? noun : noun + 's'} showShare />
@@ -112,7 +112,7 @@ function Charts({ stats, project }: { stats: DashboardStats; project: Project })
   ].filter(Boolean)
   return (
     <div className="chart-grid">
-      <section>
+      <section className="chart-status-card">
         <h3>Latest drawing status</h3>
         <Ring
           rows={(['V', 'P', 'F'] as const).map((code) => [
@@ -122,7 +122,7 @@ function Charts({ stats, project }: { stats: DashboardStats; project: Project })
           caption="Submitted"
         />
       </section>
-      <section>
+      <section className="chart-progress-card">
         <h3>Submission progress</h3>
         <Ring
           rows={[['Submitted', submitted, green], ['Not submitted', unsubmitted, grey]]}
@@ -130,7 +130,7 @@ function Charts({ stats, project }: { stats: DashboardStats; project: Project })
           caption={total ? 'Submitted' : 'No drawings'}
         />
       </section>
-      <section>
+      <section className="chart-hours-card">
         <h3>Recorded hours</h3>
         <Ring
           rows={[['NT', stats.nt_hours, blue], ['OT', stats.ot_hours, amber]]}
@@ -140,7 +140,7 @@ function Charts({ stats, project }: { stats: DashboardStats; project: Project })
         />
         {missing.length > 0 && <p className="chart-warning">Incomplete hours · {missing.join(' · ')}</p>}
       </section>
-      <section>
+      <section className="chart-quantity-card">
         <h3>Drawing quantity</h3>
         <DrawingQuantity total={total} estimate={project.estimated_drawing_count} />
       </section>

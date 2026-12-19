@@ -157,6 +157,18 @@ export function downloadMonthlyPlanliste(projectId: string, month: string): Prom
   )
 }
 
+export function getMonthlyPlanlisteAvailability(
+  projectId: string,
+  month: string,
+  signal: AbortSignal,
+): Promise<{ available: boolean }> {
+  const project = encodeURIComponent(projectId)
+  return apiFetch(
+    `/projects/${project}/monthly-planliste-availability?month=${encodeURIComponent(month)}`,
+    { signal },
+  )
+}
+
 /** Tải file Excel Planliste dựng từ đúng mẫu Excel ban đầu của dự án. */
 export function downloadProjectPlanliste(projectId: string): Promise<string> {
   const project = encodeURIComponent(projectId)

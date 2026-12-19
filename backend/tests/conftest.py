@@ -15,6 +15,8 @@ from fastapi.testclient import TestClient
 from psycopg.conninfo import make_conninfo
 
 from app.core.config import ROOT_DIR, get_settings
+from app.core.accounts import Session, current_user
+from app.core.db import workspace
 from app.core.migrate import run_migrations
 from app.main import app
 
@@ -25,10 +27,16 @@ UNREACHABLE_DATABASE_URL = "postgresql://test:test@127.0.0.1:1/test"
 @pytest.fixture(autouse=True)
 def isolated_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     monkeypatch.setenv("DATABASE_URL", UNREACHABLE_DATABASE_URL)
+    monkeypatch.setenv("ACCOUNTS_DATABASE_URL", UNREACHABLE_DATABASE_URL)
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
     get_settings.cache_clear()
-    yield
-    get_settings.cache_clear()
+    # Existing service tests also call file helpers outside HTTP requests.
+    token = workspace.set("public")
+    try:
+        yield
+    finally:
+        workspace.reset(token)
+        get_settings.cache_clear()
 
 
 @pytest.fixture
@@ -67,9 +75,16 @@ def database(empty_database: str) -> str:
 
 
 @pytest.fixture
-def client() -> TestClient:
-    """Không chạy lifespan, nên không chạy migration."""
-    return TestClient(app)
+def as_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exercise the original project APIs as the owner, without a real account."""
+    owner = Session(user_id=uuid.uuid4(), username="owner", is_admin=True,
+                    session_id=uuid.uuid4(), expires_at=4102444800)
+    monkeypatch.setitem(app.dependency_overrides, current_user, lambda: owner)
+
+
+@pytest.fixture
+def client(as_owner: None) -> TestClient:
+    return TestClient(app, headers={"x-workspace-request": "1"})
 
 
 @pytest.fixture(scope="session")

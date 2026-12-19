@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 
+import { useSignedInUser } from './Accounts'
 import { DatabaseStatus } from './DatabaseStatus'
 import { Icon } from '../shared/components/Icon'
 import { ResizeHandle } from '../shared/components/ResizeHandle'
 
 export function Layout() {
+  const { username } = useSignedInUser()
   const [compact, setCompact] = useState(false)
   const toggleLabel = compact ? 'Expand sidebar' : 'Collapse sidebar'
 
@@ -13,7 +15,7 @@ export function Layout() {
     <div className="app">
       <header className={compact ? 'sidebar compact' : 'sidebar'}>
         <div className="sidebar-heading">
-          <span>Workspace</span>
+          <span className="sidebar-profile" title={username}>{username}</span>
           <button
             type="button"
             className="ghost icon-button"
@@ -37,6 +39,10 @@ export function Layout() {
           <NavLink to="/timeline" aria-label="Timeline" title="Timeline">
             <Icon name="timeline" />
             <span>Timeline</span>
+          </NavLink>
+          <NavLink to="/account" className="sidebar-account" aria-label="Account" title="Account">
+            <Icon name="account" />
+            <span>Account</span>
           </NavLink>
         </nav>
         <div className="sidebar-footer">

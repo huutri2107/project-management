@@ -5,8 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from app.core.config import get_settings
-from app.core.db import Connection
+from app.core.db import Connection, workspace_dir
 
 TEMPLATE_DIR = "templates"
 
@@ -18,7 +17,7 @@ def template_file(project_id: str) -> Path:
     """
     safe_id = re.sub(r"[^A-Za-z0-9._-]+", "_", project_id)[:80]
     digest = hashlib.sha256(project_id.encode()).hexdigest()[:8]
-    return get_settings().data_dir / TEMPLATE_DIR / f"{safe_id}_{digest}.xlsm"
+    return workspace_dir() / TEMPLATE_DIR / f"{safe_id}_{digest}.xlsm"
 
 
 def estimate_file(project_id: str) -> Path:
@@ -51,7 +50,7 @@ def remember_sources(conn: Connection, project_id: str) -> None:
 
 
 def attach_sources(template: Path, sections: list[dict], drawings: list[dict]) -> None:
-    """An ID created after the snapshot has no source, even if it reuses an old code."""
+    """Attach original rows by snapshot ID, falling back to the stable name/code."""
     path = template.with_suffix(".sources.json")
     sources = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
     for records, key, field, dest in (
@@ -59,4 +58,8 @@ def attach_sources(template: Path, sections: list[dict], drawings: list[dict]) -
         (drawings, "drawing_id", "drawing_code", "template_code"),
     ):
         for item in records:
-            item[dest] = item[field] if sources is None else sources[key].get(str(item[key]))
+            # IDs can change when a project is recreated while its original
+            # workbook and source snapshot remain on disk. Fall back to the
+            # stable section name / drawing code so the exporter can still
+            # reuse the original row styles and formulas.
+            item[dest] = item[field] if sources is None else sources[key].get(str(item[key]), item[field])

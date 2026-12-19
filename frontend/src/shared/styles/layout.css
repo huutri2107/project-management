@@ -22,12 +22,25 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-inline: var(--space-3) var(--space-1);
-  font-size: var(--text-2xs);
-  letter-spacing: 0.13em;
-  font-weight: 650;
-  color: var(--color-text-faint);
-  text-transform: uppercase;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) var(--space-4) .625rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.sidebar-profile {
+  min-width: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -.01em;
+  color: var(--color-text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sidebar-heading button {
+  flex: none;
 }
 
 .sidebar nav {
@@ -106,6 +119,14 @@
 }
 
 @media (min-width: 761px) {
+  .sidebar nav {
+    flex-grow: 1;
+  }
+
+  .sidebar-account {
+    margin-top: auto;
+  }
+
   .sidebar.compact:not(:has(.callout)) {
     width: 4.5rem;
   }
@@ -115,7 +136,7 @@
     padding-inline: 0;
   }
 
-  .compact:not(:has(.callout)) :is(.sidebar-heading span, nav span, .resize-handle) {
+  .compact:not(:has(.callout)) :is(.sidebar-profile, nav span, .resize-handle) {
     display: none;
   }
 

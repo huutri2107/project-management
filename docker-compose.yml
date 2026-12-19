@@ -1,9 +1,30 @@
 services:
+  accounts:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: workspaces
+      POSTGRES_PASSWORD: ${WORKSPACE_DB_PASSWORD:?Set WORKSPACE_DB_PASSWORD in .env}
+    volumes:
+      - workspace-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "workspaces"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
   backend:
     build: ./backend
     # Luôn build trước khi chạy (có cache nên nhanh), để chỉ cần `docker compose up`
     pull_policy: build
     env_file: .env
+    environment:
+      ACCOUNTS_DATABASE_URL: postgresql://postgres:${WORKSPACE_DB_PASSWORD}@accounts:5432/workspaces
+      # Only enable self-chosen setup codes on the loopback-only frontend below.
+      LOCAL_ADMIN_SETUP: "true"
+    depends_on:
+      accounts:
+        condition: service_healthy
     # Dọn tiến trình con còn sót khi phải tắt LibreOffice (xuất PDF quá giờ)
     init: true
     volumes:
@@ -22,7 +43,7 @@ services:
     build: ./frontend
     pull_policy: build
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     depends_on:
       backend:
         condition: service_healthy
@@ -30,3 +51,4 @@ services:
 
 volumes:
   app-data:
+  workspace-db:

@@ -14,10 +14,14 @@ Mỗi dòng trả về là một dict.
 
 import logging
 from collections.abc import Iterator
-from typing import Annotated, Any
+from contextvars import ContextVar
+from pathlib import Path
+from typing import Annotated, Any, Literal
+from uuid import UUID
 
 import psycopg
-from fastapi import Depends
+from fastapi import Depends, HTTPException
+from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 from pydantic import Field
 
@@ -41,10 +45,11 @@ class DatabaseUnavailable(Exception):
     """
 
 
-def connect(**kwargs: Any) -> Connection:
-    url = get_settings().database_url.get_secret_value()
+def connect(*, accounts: bool = False, **kwargs: Any) -> Connection:
+    settings = get_settings()
+    url = (settings.accounts_database_url if accounts else settings.database_url).get_secret_value()
     if not url:
-        raise DatabaseUnavailable("DATABASE_URL is not set")
+        raise DatabaseUnavailable("Database URL is not set")
     try:
         return psycopg.connect(
             url, connect_timeout=CONNECT_TIMEOUT_SECONDS, row_factory=dict_row, **kwargs
@@ -53,8 +58,35 @@ def connect(**kwargs: Any) -> Connection:
         raise DatabaseUnavailable(type(exc).__name__) from None
 
 
+# Only the authenticated owner uses the original database and files. A missing
+# dependency must never silently open that workspace for an API request.
+workspace: ContextVar[UUID | Literal["public"]] = ContextVar("workspace")
+
+
+def member_schema(user_id: UUID) -> str:
+    return "pm_user_" + user_id.hex
+
+
+def member_dir(user_id: UUID) -> Path:
+    return get_settings().data_dir / "workspaces" / member_schema(user_id)
+
+
+def workspace_dir() -> Path:
+    owner = workspace.get()
+    return get_settings().data_dir if owner == "public" else member_dir(owner)
+
+
 def get_db() -> Iterator[Connection]:
-    with connect() as conn:
+    owner = workspace.get()
+    with connect(accounts=owner != "public") as conn:
+        if owner != "public":
+            # Do not let deletion race an upload or export in this workspace.
+            if not conn.execute(
+                "SELECT 1 FROM pm_auth.users WHERE user_id=%s AND active AND NOT is_admin FOR SHARE",
+                (owner,),
+            ).fetchone():
+                raise HTTPException(401, "Please sign in again.")
+            conn.execute(sql.SQL("SET LOCAL search_path TO {}").format(sql.Identifier(member_schema(owner))))
         yield conn
 
 

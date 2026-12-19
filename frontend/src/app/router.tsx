@@ -6,6 +6,7 @@ import { SheetPage } from '../features/sheet'
 import { SubmissionsPage } from '../features/submissions'
 import { TimelinePage } from '../features/timeline'
 import { Layout } from './Layout'
+import { AccountGate, AccountPage } from './Accounts'
 import { NotFoundPage } from './NotFoundPage'
 
 function LegacyProjectRedirect() {
@@ -16,8 +17,10 @@ function LegacyProjectRedirect() {
 
 export const router = createBrowserRouter([
   {
-    element: <Layout />,
+    element: <AccountGate><Layout /></AccountGate>,
     children: [
+      { path: '/login', element: <Navigate to="/project-management" replace /> },
+      { path: '/account', element: <AccountPage /> },
       { path: '/', element: <Navigate to="/project-management" replace /> },
       { path: '/du-an/*', element: <LegacyProjectRedirect /> },
       { path: '/timeline', element: <TimelinePage /> },

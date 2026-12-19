@@ -43,6 +43,7 @@ export function TimelineCard(props: Props) {
   const [pending, setPending] = useState<{ date: string; duration: number; offset?: number }>()
   const [saving, setSaving] = useState(false)
   const displayedDate = pending?.date ?? submission.submission_date
+  const isPast = displayedDate < props.today
   const duration = pending?.duration ?? submission.duration_days
   // Hold the drop position relative to the project, even if the new date changes the lane count.
   const top = pending?.offset === undefined
@@ -99,6 +100,7 @@ export function TimelineCard(props: Props) {
   const { card, bind, drag: moveDrag, suppressClick } = useTimelineDrag({
     dayWidth: props.dayWidth,
     date: displayedDate,
+    locked: isPast,
     duration,
     top,
     bounds: props.bounds,
@@ -128,7 +130,7 @@ export function TimelineCard(props: Props) {
         'tl-card',
         `status-${status.toLowerCase()}`,
         additional_cost && 'has-extra-charges',
-        displayedDate < props.today && 'is-past',
+        isPast && 'is-past',
         selected && 'selected',
         highlight && 'highlight',
         top - props.bounds.min < 34 && 'label-below',
@@ -153,7 +155,9 @@ export function TimelineCard(props: Props) {
         className="tl-card-open"
         style={{ maxWidth: props.labelWidth }}
         aria-label={label}
-        title={`${label}. Drag up or down to arrange within this project. Drag horizontally to change the date.`}
+        title={isPast
+          ? `${label}. Click to open. Past submissions cannot be moved or resized.`
+          : `${label}. Drag up or down to arrange within this project. Drag horizontally to change the date.`}
         {...bind('move')}
         onClick={(event) => {
           if (event.detail && suppressClick.current) return
@@ -166,32 +170,22 @@ export function TimelineCard(props: Props) {
           <span className="tl-subject">{subject || `Submission #${versand_nr}`}</span>
         </span>
       </button>
-      <span
-        className="tl-resize"
-        role="slider"
-        tabIndex={saving ? -1 : 0}
-        aria-label={`Resize submission #${versand_nr}`}
-        aria-valuemin={1}
-        aria-valuemax={365}
-        aria-valuenow={duration}
-        aria-valuetext={plural(duration, 'day')}
-        title={`${durationLabel}; drag or use arrow keys to resize`}
-        {...bind('start')}
-        onKeyDown={(event) => handleKeyDown(event, 'start')}
-      />
-      <span
-        className="tl-resize-left"
-        role="slider"
-        tabIndex={saving ? -1 : 0}
-        aria-label={`Resize start of submission #${versand_nr}`}
-        aria-valuemin={1}
-        aria-valuemax={365}
-        aria-valuenow={duration}
-        aria-valuetext={plural(duration, 'day')}
-        title={`${durationLabel}; drag or use arrow keys to resize the start`}
-        {...bind('end')}
-        onKeyDown={(event) => handleKeyDown(event, 'end')}
-      />
+      {!isPast && (['start', 'end'] as const).map((anchor) => (
+        <span
+          key={anchor}
+          className={anchor === 'start' ? 'tl-resize' : 'tl-resize-left'}
+          role="slider"
+          tabIndex={saving ? -1 : 0}
+          aria-label={`Resize ${anchor === 'start' ? 'end' : 'start'} of submission #${versand_nr}`}
+          aria-valuemin={1}
+          aria-valuemax={365}
+          aria-valuenow={duration}
+          aria-valuetext={durationLabel}
+          title={`${durationLabel}; drag or use arrow keys to resize`}
+          {...bind(anchor)}
+          onKeyDown={(event) => handleKeyDown(event, anchor)}
+        />
+      ))}
     </div>
   )
 }

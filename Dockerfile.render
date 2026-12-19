@@ -25,7 +25,8 @@ ENV PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never \
     PATH="/app/.venv/bin:$PATH" \
-    STATIC_DIR=/app/static
+    STATIC_DIR=/app/static \
+    SECURE_COOKIES=true
 
 WORKDIR /app
 COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
@@ -40,4 +41,5 @@ RUN useradd --system --create-home --uid 10001 app && mkdir /app/data && chown a
 USER app
 
 EXPOSE 10000
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}"]
+# Render uses private schemas on the project database unless a separate database is configured.
+CMD ["sh", "-c", "export ACCOUNTS_DATABASE_URL=\"${ACCOUNTS_DATABASE_URL:-$DATABASE_URL}\"; export LOCAL_ADMIN_SETUP=false; exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}"]

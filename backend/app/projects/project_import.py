@@ -147,6 +147,7 @@ def delete_project(conn: Connection, project_id: str) -> None:
         # submission_items xoá theo lần gửi (ON DELETE CASCADE)
         for table in ("submissions", "drawing_sections", "drawings", "projects"):
             conn.execute(f"DELETE FROM {table} WHERE project_id = %s", (project_id,))
+    conn.commit()
     # Sau khi commit: xoá database lỗi thì dự án còn nguyên file mẫu
     file = template_file(project_id)
     file.unlink(missing_ok=True)

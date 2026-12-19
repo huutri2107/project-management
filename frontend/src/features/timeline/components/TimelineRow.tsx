@@ -3,7 +3,7 @@ import { memo, useMemo } from 'react'
 import { MonthlyPlanlisteExport, type Project } from '../../projects'
 import type { Submission } from '../../submissions'
 import type { DurationAnchor } from '../../submissions/api/submissions'
-import { Icon } from '../../../shared/components/Icon'
+import { ProjectSiteIcon } from '../../../shared/components/ProjectSiteIcon'
 import type { Tip } from './CardTooltip'
 import { placeCards, ROW_MAX_HEIGHT, ZOOMS, type monthSegments, type Zoom } from './layout'
 import type { OpenTimelineMenu } from './TimelineMenu'
@@ -59,11 +59,11 @@ export const TimelineRow = memo(function TimelineRow(props: Props) {
     >
       <div className="tl-label">
         <div className="tl-project">
-          <span className="icon-tile">
-            <Icon name="folder" />
-          </span>
+          <ProjectSiteIcon className="tl-project-icon" />
           <strong title={project.project_id}>{project.project_id}</strong>
-          <small title={project.project_name ?? undefined}>{project.project_name}</small>
+          {project.project_name && project.project_name !== project.project_id && (
+            <small title={project.project_name}>{project.project_name}</small>
+          )}
           <MonthlyPlanlisteExport projectId={project.project_id} />
         </div>
       </div>

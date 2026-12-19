@@ -91,7 +91,7 @@ def test_download_contains_sends_up_to_the_chosen_one(
     assert response.status_code == 200
     assert response.content == b"%PDF-test"
     assert response.headers["content-type"] == "application/pdf"
-    assert response.headers["content-disposition"] == f"attachment; filename*=UTF-8''{PROJECT_ID}_Versand01.pdf"
+    assert response.headers["content-disposition"] == f"attachment; filename*=UTF-8''{PROJECT_ID}_Planliste_001.pdf"
     assert jobs[0]["send_count"] == 1
     assert {column for _, column, _ in jobs[0]["cells"]} == {5, 7}  # chỉ cột E và G
 

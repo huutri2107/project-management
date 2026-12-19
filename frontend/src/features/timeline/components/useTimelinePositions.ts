@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useWorkspaceKey } from '../../../shared/hooks/useWorkspaceKey'
 
 import { arrangeTops, type Placed, type Zoom, ZOOMS } from './layout'
 
@@ -16,7 +17,7 @@ function readPositions(key: string): Positions {
 
 /** Store a fraction of the usable project height so positions survive resizing and zoom. */
 export function useTimelinePositions(projectId: string, cards: Placed[], height: number, zoom: Zoom) {
-  const key = `timeline.positions:${projectId}`
+  const key = useWorkspaceKey(`timeline.positions:${projectId}`)
   const [positions, setPositions] = useState(() => readPositions(key))
   const track = useRef<HTMLDivElement>(null)
   const [trackHeight, setTrackHeight] = useState(height)

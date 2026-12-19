@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 from collections import defaultdict
 from contextlib import suppress
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -87,9 +87,10 @@ def export_submission_pdf(conn: Connection, submission_id: int) -> tuple[str, by
         "last_send_column": LAST_SEND_COLUMN,
         "first_drawing_row": FIRST_DRAWING_ROW,
         "send_count": last_nr,
+        "mark_column": FIRST_SEND_COLUMN + last_nr - 1,
         "cells": send_cells(sends, items, rows),
     }
-    return f"{project_id}_Versand{last_nr:02d}.pdf", _render(template, job)
+    return f"{project_id}_Planliste_{last_nr:03d}.pdf", _render(template, job)
 
 
 def export_submission_xlsx(conn: Connection, submission_id: int) -> tuple[str, bytes]:
@@ -101,14 +102,46 @@ def export_submission_xlsx(conn: Connection, submission_id: int) -> tuple[str, b
         raise submission_not_found(submission_id)
     project_id, last_nr = submission["project_id"], submission["versand_nr"]
 
-    ext, payload = _excel(conn, project_id, last_nr)
-    return f"{project_id}_Versand{last_nr:02d}.{ext}", payload
+    ext, payload = _excel(conn, project_id, last_nr, red_send_nr=last_nr)
+    return f"{project_id}_Planliste_{last_nr:03d}.{ext}", payload
+
+
+def _month_first_sent_codes(conn: Connection, project_id: str, month_start: date) -> list[str]:
+    next_month = (
+        date(month_start.year + 1, 1, 1)
+        if month_start.month == 12
+        else date(month_start.year, month_start.month + 1, 1)
+    )
+    first_sent = conn.execute(
+        "SELECT DISTINCT ON (i.drawing_id) d.drawing_code, s.submission_date"
+        " FROM submission_items i"
+        " JOIN submissions s ON s.submission_id = i.submission_id"
+        " JOIN drawings d ON d.drawing_id = i.drawing_id"
+        " WHERE s.project_id = %s"
+        " ORDER BY i.drawing_id, s.submission_date, s.versand_nr",
+        (project_id,),
+    ).fetchall()
+    return [
+        row["drawing_code"]
+        for row in first_sent
+        if month_start <= row["submission_date"] < next_month
+    ]
+
+
+def monthly_planliste_available(conn: Connection, project_id: str, month_start: date) -> bool:
+    """Whether any drawing has its first submission in the selected month."""
+    project = conn.execute(
+        "SELECT 1 FROM projects WHERE project_id = %s", (project_id,)
+    ).fetchone()
+    if project is None:
+        raise HTTPException(404, f"Project {project_id} was not found.")
+    return bool(_month_first_sent_codes(conn, project_id, month_start))
 
 
 def export_monthly_planliste_xlsx(
     conn: Connection, project_id: str, month_start: date
 ) -> tuple[str, bytes]:
-    """Export the Planliste through month end and highlight drawings first sent in that month."""
+    """Export through the month's last submission and highlight drawings first sent that month."""
     project = conn.execute(
         "SELECT 1 FROM projects WHERE project_id = %s", (project_id,)
     ).fetchone()
@@ -120,32 +153,19 @@ def export_monthly_planliste_xlsx(
         if month_start.month == 12
         else date(month_start.year, month_start.month + 1, 1)
     )
-    month_end = next_month - timedelta(days=1)
-    first_sent = conn.execute(
-        "SELECT DISTINCT ON (i.drawing_id) d.drawing_code, s.submission_date"
-        " FROM submission_items i"
-        " JOIN submissions s ON s.submission_id = i.submission_id"
-        " JOIN drawings d ON d.drawing_id = i.drawing_id"
-        " WHERE s.project_id = %s"
-        " ORDER BY i.drawing_id, s.submission_date, s.versand_nr",
-        (project_id,),
-    ).fetchall()
-    new_codes = [
-        row["drawing_code"]
-        for row in first_sent
-        if month_start <= row["submission_date"] < next_month
-    ]
+    new_codes = _month_first_sent_codes(conn, project_id, month_start)
     if not new_codes:
         raise HTTPException(409, "No drawings were first submitted in the selected month.")
 
     latest = conn.execute(
-        "SELECT max(versand_nr) AS last_nr FROM submissions"
-        " WHERE project_id = %s AND submission_date <= %s",
-        (project_id, month_end),
+        "SELECT versand_nr AS last_nr FROM submissions"
+        " WHERE project_id = %s AND submission_date >= %s AND submission_date < %s"
+        " ORDER BY submission_date DESC, versand_nr DESC LIMIT 1",
+        (project_id, month_start, next_month),
     ).fetchone()
     last_nr = latest["last_nr"]
     if last_nr is None:
-        raise HTTPException(409, "There are no submissions through the selected month.")
+        raise HTTPException(409, "There are no submissions in the selected month.")
 
     ext, payload = _excel(conn, project_id, last_nr, set(new_codes))
     return f"{project_id}_Planliste_{month_start:%Y-%m}.{ext}", payload
@@ -168,7 +188,11 @@ def export_project_planliste_xlsx(conn: Connection, project_id: str) -> tuple[st
 
 
 def _excel(
-    conn: Connection, project_id: str, last_nr: int | None = None, yellow_codes: set[str] | None = None
+    conn: Connection,
+    project_id: str,
+    last_nr: int | None = None,
+    yellow_codes: set[str] | None = None,
+    red_send_nr: int | None = None,
 ) -> tuple[str, bytes]:
     template = template_file(project_id)
     if not template.is_file():
@@ -201,7 +225,10 @@ def _excel(
         " ORDER BY s.versand_nr, d.drawing_id",
         params,
     ).fetchall()
-    return build_workbook(template.read_bytes(), sections, drawings, sends, items, send_cells, yellow_codes or set())
+    return build_workbook(
+        template.read_bytes(), sections, drawings, sends, items, send_cells,
+        yellow_codes or set(), red_send_nr,
+    )
 
 
 def send_cells(

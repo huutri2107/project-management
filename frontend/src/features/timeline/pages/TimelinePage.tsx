@@ -42,7 +42,18 @@ export function TimelinePage() {
   const [durationError, setDurationError] = useState<string>()
   const [submissionFilters, setSubmissionFilters] = useState<SubmissionFilterValues>(EMPTY_SUBMISSION_FILTERS)
   const timeline = useRef<TimelineHandle>(null)
-  const today = todayIso()
+  const [today, setToday] = useState(todayIso)
+  useEffect(() => {
+    const refresh = () => setToday(todayIso())
+    const midnight = new Date()
+    midnight.setHours(24, 0, 0, 0)
+    const timer = window.setTimeout(refresh, midnight.getTime() - Date.now())
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [today])
   const visibility = useTimelineVisibility(submissions, today)
   const ready = projects.length > 0
   useHotkey('t', () => timeline.current?.goTo(today))

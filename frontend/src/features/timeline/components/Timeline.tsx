@@ -1,4 +1,13 @@
-import { useCallback, useMemo, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+  type Ref,
+} from 'react'
 import { Link } from 'react-router'
 
 import type { Project } from '../../projects'
@@ -53,6 +62,30 @@ export function Timeline(props: Props) {
   const [tip, setTip] = useState<Tip>()
   const todayDay = toDay(today)
   const [menu, setMenu] = useState<MenuTarget>()
+  const pan = useRef<{ pointerId: number; x: number; scrollLeft: number } | undefined>(undefined)
+
+  function startPan(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 1 || (event.target as Element).closest('.tl-label')) return
+    event.preventDefault()
+    const element = event.currentTarget
+    pan.current = { pointerId: event.pointerId, x: event.clientX, scrollLeft: element.scrollLeft }
+    element.setPointerCapture(event.pointerId)
+    element.classList.add('is-panning')
+  }
+
+  function movePan(event: PointerEvent<HTMLDivElement>) {
+    const active = pan.current
+    if (!active || active.pointerId !== event.pointerId) return
+    event.preventDefault()
+    event.currentTarget.scrollLeft = active.scrollLeft + active.x - event.clientX
+  }
+
+  function stopPan(event: PointerEvent<HTMLDivElement>) {
+    if (pan.current?.pointerId !== event.pointerId) return
+    pan.current = undefined
+    event.currentTarget.classList.remove('is-panning')
+  }
+
   const openMenu = useCallback<OpenTimelineMenu>((event, submission) => {
     event.preventDefault()
     event.stopPropagation()
@@ -66,6 +99,11 @@ export function Timeline(props: Props) {
         <div
           ref={scroller}
           className="tl-scroll"
+          onPointerDown={startPan}
+          onPointerMove={movePan}
+          onPointerUp={stopPan}
+          onPointerCancel={stopPan}
+          onLostPointerCapture={stopPan}
           onContextMenu={(event) => {
             const track = (event.target as Element).closest<HTMLElement>('.tl-track, .tl-days')
             if (!track || !onPickDay) return
@@ -162,7 +200,7 @@ export function Timeline(props: Props) {
             <span className="past">Past</span>
             <span>Submission</span>
             <span className="extra">Extra charges</span>
-            <p>Right-click a blank cell to create a submission. Drag a bar to move it or an edge to resize.</p>
+            <p>Hold the mouse wheel and drag to pan. Right-click a blank cell to create a submission. Only today’s and future bars can be moved or resized.</p>
           </>
         )}
       </footer>
