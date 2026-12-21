@@ -14,6 +14,7 @@ from openpyxl import load_workbook
 from planliste_factory import PROJECT_ID, planliste_bytes
 
 from app.core.config import get_settings
+from app.core.db import connect
 from app.export import pdf_export
 from app.export.pdf_export import send_cells
 from app.projects.planliste import read_drawing_codes, read_planliste
@@ -61,12 +62,12 @@ def test_drawing_codes_are_read_like_the_importer_reads_them() -> None:
 
 
 @pytest.fixture
-def jobs(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
-    """Thay bước LibreOffice; ghi lại job mà nó nhận được."""
-    received: list[dict] = []
+def jobs(monkeypatch: pytest.MonkeyPatch) -> list[bytes]:
+    """Capture the actual Excel workbook sent to LibreOffice."""
+    received = []
 
-    def fake_render(template: Path, job: dict) -> bytes:
-        received.append(job)
+    def fake_render(workbook: bytes, suffix: str) -> bytes:
+        received.append(workbook)
         return b"%PDF-test"
 
     monkeypatch.setattr(pdf_export, "_render", fake_render)
@@ -84,7 +85,7 @@ def project(database: str) -> dict[int, int]:
 
 
 def test_download_contains_sends_up_to_the_chosen_one(
-    client: TestClient, project: dict[int, int], jobs: list[dict]
+    client: TestClient, project: dict[int, int], jobs: list[bytes]
 ) -> None:
     response = client.get(f"/api/submissions/{project[1]}/pdf")
 
@@ -92,55 +93,43 @@ def test_download_contains_sends_up_to_the_chosen_one(
     assert response.content == b"%PDF-test"
     assert response.headers["content-type"] == "application/pdf"
     assert response.headers["content-disposition"] == f"attachment; filename*=UTF-8''{PROJECT_ID}_Planliste_001.pdf"
-    assert jobs[0]["send_count"] == 1
-    assert {column for _, column, _ in jobs[0]["cells"]} == {5, 7}  # chỉ cột E và G
+    assert jobs == [client.get(f"/api/submissions/{project[1]}/xlsx").content]
+    sheet = load_workbook(BytesIO(jobs[0]))["DOCUMENTLIST"]
+    assert (sheet["G6"].value, sheet["H6"].value) == (1, None)
+    assert (sheet["G32"].value, sheet["E32"].value) == (0, "V")
 
 
-def test_unknown_submission(client: TestClient, project: dict[int, int], jobs: list[dict]) -> None:
+def test_unknown_submission(client: TestClient, project: dict[int, int], jobs: list[bytes]) -> None:
     assert client.get("/api/submissions/999999/pdf").status_code == 404
     assert jobs == []
 
 
-def test_missing_template_file(client: TestClient, project: dict[int, int], jobs: list[dict]) -> None:
+def test_pdf_after_disk_loss_and_drawing_edits(client, project, jobs):
     template_file(PROJECT_ID).unlink()
-
-    response = client.get(f"/api/submissions/{project[1]}/pdf")
-
-    assert response.status_code == 409
-    assert PROJECT_ID in response.json()["detail"]
-    assert jobs == []
-
-
-def test_rows_are_found_by_drawing_code(client: TestClient, project: dict[int, int], jobs: list[dict]) -> None:
-    """Hai bản vẽ đổi chỗ, một bản chuyển sang dòng khác: ô vẫn ghi vào đúng dòng của mã."""
-    template_file(PROJECT_ID).write_bytes(planliste_bytes({"C32": "CODE-2", "C35": None, "C37": "CODE-1"}))
-
-    response = client.get(f"/api/submissions/{project[1]}/pdf")
-
-    assert response.status_code == 200
-    cells = {(row, column): value for row, column, value in jobs[0]["cells"]}
-    # Lần gửi 1 chỉ có CODE-1
-    assert (cells[(37, 7)], cells[(37, 5)], cells[(32, 5)]) == (0, "V", "-")
-    assert (32, 7) not in cells
+    url = f"/api/projects/{PROJECT_ID}"
+    drawing = client.get(url).json()["drawings"][0]
+    assert client.patch(f"/api/drawings/{drawing['drawing_id']}", json={
+        "drawing_code": "CHANGED", "drawing_name": "New name"
+    }).status_code == 200
+    assert client.post(url + "/drawings", json={
+        "drawing_code": "NEW", "after_drawing_id": drawing["drawing_id"]
+    }).status_code == 201
+    assert client.get(f"/api/submissions/{project[1]}/pdf").status_code == 200
+    sheet = load_workbook(BytesIO(jobs[0]))["DOCUMENTLIST"]
+    assert (sheet["C32"].value, sheet["A32"].value, sheet["G32"].value) == ("CHANGED", "New name", 0)
+    assert (sheet["C33"].value, sheet["G33"].value) == ("NEW", None)
 
 
-@pytest.mark.parametrize(
-    "changes, expected",
-    [
-        ({"C35": "CODE-X"}, "not found in column C of the original Excel file: 1. For example, CODE-2."),
-        ({"C37": "CODE-2"}, "CODE-2 appears more than once in column C of the original Excel file, on rows 35, 37."),
-    ],
-)
-def test_missing_or_duplicated_drawing_code(
-    client: TestClient, project: dict[int, int], jobs: list[dict], changes: dict, expected: str
-) -> None:
+@pytest.mark.parametrize("changes", [
+    {"C32": "CODE-2", "C35": None, "C37": "CODE-1"},
+    {"C35": "CODE-X"}, {"C37": "CODE-2"},
+])
+def test_modified_disk_copy_cannot_replace_stored_original(client, project, jobs, changes):
     template_file(PROJECT_ID).write_bytes(planliste_bytes(changes))
-
-    response = client.get(f"/api/submissions/{project[1]}/pdf")
-
-    assert response.status_code == 409
-    assert expected in response.json()["detail"]
-    assert jobs == []
+    assert client.get(f"/api/submissions/{project[1]}/pdf").status_code == 200
+    sheet = load_workbook(BytesIO(jobs[0]))["DOCUMENTLIST"]
+    assert (sheet["C32"].value, sheet["G32"].value) == ("CODE-1", 0)
+    assert (sheet["C35"].value, sheet["G35"].value) == ("CODE-2", None)
 
 
 def test_project_planliste_excel_keeps_the_template_and_current_sheet(
@@ -231,6 +220,9 @@ def test_company_columns_follow_original_drawings(client, project, path):
         "AX31": "Company spacer", "AZ40": "=SUM(AV32:AV35)",
     })
     template = template_file(PROJECT_ID)
+    # Simulate a legacy project whose original exists only on the server disk.
+    with connect() as conn:
+        conn.execute("DELETE FROM project_planlistes WHERE project_id = %s", (PROJECT_ID,))
     template.write_bytes(original)
     drawing = client.get(f"/api/projects/{PROJECT_ID}").json()["drawings"][0]
     assert client.patch(
@@ -316,6 +308,8 @@ def test_company_template_round_trip(sample_xlsm):
 
 def test_project_planliste_excel_errors(client: TestClient, project: dict[int, int]) -> None:
     assert client.get("/api/projects/NOPE/planliste.xlsx").status_code == 404
+    with connect() as conn:
+        conn.execute("DELETE FROM project_planlistes WHERE project_id = %s", (PROJECT_ID,))
     template_file(PROJECT_ID).unlink()
     response = client.get(f"/api/projects/{PROJECT_ID}/planliste.xlsx")
     assert response.status_code == 409

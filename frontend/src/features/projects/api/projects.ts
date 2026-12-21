@@ -70,6 +70,7 @@ export interface ProjectSection {
 }
 
 export interface ProjectDetail extends Project {
+  has_original_planliste: boolean
   drawings: ProjectDrawing[]
   sections: ProjectSection[]
 }
@@ -167,6 +168,12 @@ export function getMonthlyPlanlisteAvailability(
     `/projects/${project}/monthly-planliste-availability?month=${encodeURIComponent(month)}`,
     { signal },
   )
+}
+
+export function restorePlanliste(projectId: string, file: File): Promise<void> {
+  const body = new FormData()
+  body.append('file', file)
+  return apiFetch(`/projects/${encodeURIComponent(projectId)}/restore-planliste`, { method: 'POST', body })
 }
 
 /** Tải file Excel Planliste dựng từ đúng mẫu Excel ban đầu của dự án. */

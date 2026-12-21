@@ -1,7 +1,6 @@
 """Lưu một Planliste đã đọc (app.projects.planliste) thành dự án mới trong database, và xoá dự án.
 
-File Excel gốc được giữ trong `data_dir` để làm mẫu xuất PDF. Database không lưu đường dẫn:
-tên file suy ra từ Projekt ID, lấy bằng `template_file()`.
+File gốc và dữ liệu dự án cùng được lưu trong PostgreSQL. Bản trên đĩa chỉ là bản phụ.
 """
 
 import logging
@@ -12,7 +11,7 @@ import psycopg
 from app.core.db import Connection, connect
 from app.projects.planliste import Planliste, PlanlisteError, read_planliste
 from app.projects.service import project_not_found
-from app.projects.template_sources import estimate_file, template_file
+from app.projects.template_sources import estimate_file, store_original, template_file
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -127,6 +126,7 @@ def save_project(conn: Connection, planliste: Planliste, content: bytes) -> None
         file.with_suffix(".sources.json").unlink(missing_ok=True)
         file.write_bytes(content)
         _insert_sheet(conn, planliste)
+        store_original(conn, planliste.project_id, content)
         _insert_sends(conn, planliste)
     except BaseException:
         # Xoá file trước: rollback cũng có thể lỗi khi mất kết nối

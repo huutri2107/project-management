@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
-import { downloadProjectPlanliste, getProject } from '../../projects'
+import { downloadProjectPlanliste, getProject, restorePlanliste } from '../../projects'
 import { listProjectItems, listProjectSubmissions } from '../../submissions'
 import { ErrorMessage } from '../../../shared/components/ErrorMessage'
 import { Icon } from '../../../shared/components/Icon'
@@ -17,6 +17,9 @@ export function SheetPage() {
   const projectId = useParams().projectId!
   const [adding, setAdding] = useState(false)
   const [printing, setPrinting] = useState(false)
+  const picker = useRef<HTMLInputElement>(null)
+  const [restoring, setRestoring] = useState(false)
+  const [restoredId, setRestoredId] = useState<string>()
   const [printError, setPrintError] = useState<Error>()
   const { data, error, reload } = useAsync(
     (signal) =>
@@ -28,6 +31,22 @@ export function SheetPage() {
     [projectId],
   )
   const [project, submissions, items] = data ?? []
+  const missingOriginal = project?.project_id === projectId && !project.has_original_planliste
+
+  async function restore(file: File) {
+    if (restoring || !missingOriginal) return
+    setPrintError(undefined)
+    setRestoring(true)
+    try {
+      await restorePlanliste(projectId, file)
+      setRestoredId(projectId)
+      reload()
+    } catch (caught) {
+      setPrintError(caught instanceof Error ? caught : new Error('Could not restore the Planliste.'))
+    } finally {
+      setRestoring(false)
+    }
+  }
 
   async function printPlanliste() {
     if (printing) return
@@ -66,7 +85,7 @@ export function SheetPage() {
             <button
               type="button"
               className="primary"
-              disabled={!project || printing}
+              disabled={!project || missingOriginal || printing}
               onClick={() => void printPlanliste()}
             >
               {printing ? <span className="spinner" /> : <Icon name="download" />}
@@ -80,6 +99,32 @@ export function SheetPage() {
         }
       />
       {error && <ErrorMessage error={error} onRetry={reload} />}
+      {missingOriginal && (
+        <div className="callout info">
+          <Icon name="upload" />
+          <span>
+            Select the original Excel file for <strong>{projectId}</strong> to enable exports.
+            Your current drawings and submission history will stay unchanged.
+          </span>
+          <input
+            type="file"
+            ref={picker}
+            hidden
+            accept=".xlsx,.xlsm"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file) void restore(file)
+            }}
+          />
+          <button type="button" className="primary" disabled={restoring} onClick={() => picker.current?.click()}>
+            {restoring ? 'Restoring…' : 'Restore Planliste'}
+          </button>
+        </div>
+      )}
+      {restoredId === projectId && project?.has_original_planliste && (
+        <div className="callout success" role="status">Original Planliste restored. You can now export this project.</div>
+      )}
       {printError && <ErrorMessage error={printError} />}
       {!data && !error && <Skeleton label="Loading the sheet…" rows={8} />}
       {project && (

@@ -54,8 +54,17 @@ Không đưa mã hoặc tệp môi trường lên GitHub.
 
 Backend tự chạy các migration trong `backend/migrations/` mỗi khi khởi động.
 
-Trong mỗi thư mục dữ liệu, file của dự án là `templates/<ProjektID>_<mã băm>.xlsm`, còn
-dòng của mỗi bản vẽ được tìm theo mã ở cột `C` lúc xuất PDF.
+## Planliste gốc và các bản xuất
+
+Khi xác nhận thêm dự án, ứng dụng lưu nguyên file Excel gốc, bản vẽ và các lần gửi trong
+cùng một giao dịch PostgreSQL. Bảng `project_planlistes` thuộc vùng dữ liệu của từng tài khoản.
+Mỗi lần lưu trong ứng dụng cập nhật dữ liệu dự án. Khi xuất, ứng dụng dùng mẫu gốc và dữ liệu
+đã lưu để tạo file mới. PDF của một lần gửi dùng cùng nội dung với Excel của lần gửi đó.
+
+Dự án cũ còn mẫu trên máy chủ sẽ được lưu mẫu vào PostgreSQL khi mở chi tiết, sửa bản vẽ
+hoặc xuất file. Nếu thiếu mẫu, vào **Edit Planliste → Restore Planliste** và chọn đúng
+file ban đầu. Ô B2 trong DOCUMENTLIST phải khớp mã dự án. Thao tác này giữ nguyên bản vẽ
+và các lần gửi hiện có. Những dự án đã lưu mẫu không thể bị ghi đè qua nút này.
 
 ## Chạy khi phát triển (không Docker)
 

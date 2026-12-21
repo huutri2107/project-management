@@ -399,7 +399,8 @@ def test_projects(client: TestClient, conn: psycopg.Connection, drawings: list[i
         "status": "P",
     }
     assert (listed[1]["drawing_count"], listed[1]["submission_count"], listed[1]["last_submission"]) == (0, 0, None)
-    assert {k: v for k, v in detail.items() if k not in ("drawings", "sections")} == listed[0]
+    assert detail["has_original_planliste"] is False
+    assert {k: v for k, v in detail.items() if k not in ("drawings", "sections", "has_original_planliste")} == listed[0]
     assert detail["sections"] == []
     assert [(d["drawing_code"], d["section"], d["current_index"], d["last_versand_nr"]) for d in detail["drawings"]] == [
         ("CODE-9", "R(021)01.1", "a", 2),

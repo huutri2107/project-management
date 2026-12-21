@@ -13,6 +13,7 @@ from app.core.db import DbConnection, DbId
 from app.projects import service
 from app.projects.planliste import Planliste, PlanlisteError, read_planliste
 from app.projects.project_import import ProjectExists, check_new_project, delete_project, save_project
+from app.projects.template_sources import remember_sources, store_original
 from app.projects.schemas import (
     Drawing as DrawingModel,
     DrawingCreate,
@@ -134,6 +135,18 @@ def _summary(planliste: Planliste) -> dict:
         "skipped_rows": [vars(row) for row in planliste.skipped_rows],
         "warnings": planliste.warnings,
     }
+
+
+@router.post("/projects/{project_id}/restore-planliste", status_code=204, tags=["projects"])
+def restore_planliste(project_id: str, file: UploadFile, conn: DbConnection) -> None:
+    """Attach only the missing original. Never import drawings or submissions again."""
+    service.require_project(conn, project_id)
+    content, planliste = _read_upload(file)
+    if planliste.project_id != project_id:
+        raise HTTPException(422, f"Select the original Planliste for {project_id}. Check cell B2.")
+    if remember_sources(conn, project_id, before_edit=True):
+        raise HTTPException(409, "This project already has its original Planliste.")
+    store_original(conn, project_id, content)
 
 
 @router.post("/projects/import/preview", tags=["imports"])

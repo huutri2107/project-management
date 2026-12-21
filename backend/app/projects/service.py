@@ -65,6 +65,7 @@ def get_project(
         before_date = boundary["submission_date"]
         before_nr = boundary["versand_nr"]
     return project | {
+        "has_original_planliste": remember_sources(conn, project_id),
         "estimated_drawing_count": estimated_count(project_id),
         "drawings": drawings_with_current_index(
             conn, project_id, before_date=before_date, before_submission_nr=before_nr
@@ -88,7 +89,7 @@ def _lock_project(conn: Connection, project_id: str) -> None:
         "SELECT 1 FROM projects WHERE project_id = %s FOR NO KEY UPDATE", (project_id,)
     ).fetchone():
         raise project_not_found(project_id)
-    remember_sources(conn, project_id)
+    remember_sources(conn, project_id, before_edit=True)
 
 
 _SHEET_ROWS = """

@@ -1,17 +1,11 @@
-"""Xuất PDF Planliste (task 07): các lần gửi 1..N của một dự án, điền vào file Excel gốc.
-
-Module này lấy dữ liệu từ database và tính ô nào ghi gì; render_planliste.py mở file bằng
-LibreOffice, ghi các ô đó và xuất PDF. Chỉ chạy được nơi có LibreOffice (image Docker).
-"""
+"""Build all Planliste exports from the original workbook and current project records."""
 
 import json
 import logging
 import os
-import shutil
 import signal
 import subprocess
 import tempfile
-from collections import defaultdict
 from contextlib import suppress
 from datetime import date
 from pathlib import Path
@@ -22,15 +16,11 @@ from openpyxl.utils import column_index_from_string
 
 from app.core.db import Connection
 from app.projects import (
-    FIRST_DRAWING_ROW,
     FIRST_SEND_COLUMN,
-    LAST_SEND_COLUMN,
     SEND_CODES,
     SHEET_NAME,
-    read_drawing_codes,
-    template_file,
 )
-from app.projects.template_sources import attach_sources
+from app.projects.template_sources import attach_sources, load_original
 from app.submissions import submission_not_found
 
 from .planliste_workbook import build_workbook
@@ -51,46 +41,8 @@ Cell = tuple[int, int, int | str]  # dòng, cột (tính từ 1), giá trị
 
 def export_submission_pdf(conn: Connection, submission_id: int) -> tuple[str, bytes]:
     """Trả về tên file và nội dung PDF gồm các lần gửi từ 1 tới lần gửi này."""
-    submission = conn.execute(
-        "SELECT project_id, versand_nr FROM submissions WHERE submission_id = %s", (submission_id,)
-    ).fetchone()
-    if submission is None:
-        raise submission_not_found(submission_id)
-    project_id, last_nr = submission["project_id"], submission["versand_nr"]
-
-    template = template_file(project_id)
-    if not template.is_file():
-        raise HTTPException(409, f"The original Excel file of project {project_id} was not found on the server.")
-
-    drawings = conn.execute(
-        "SELECT drawing_code FROM drawings WHERE project_id = %s ORDER BY drawing_id", (project_id,)
-    ).fetchall()
-    rows = _find_drawing_rows(template, [d["drawing_code"] for d in drawings])
-
-    sends = conn.execute(
-        "SELECT versand_nr, submission_date, status, format, channel FROM submissions"
-        " WHERE project_id = %s AND versand_nr <= %s ORDER BY versand_nr",
-        (project_id, last_nr),
-    ).fetchall()
-    items = conn.execute(
-        "SELECT s.versand_nr, s.status, d.drawing_code, i.revision_index"
-        " FROM submission_items i"
-        " JOIN submissions s ON s.submission_id = i.submission_id"
-        " JOIN drawings d ON d.drawing_id = i.drawing_id"
-        " WHERE s.project_id = %s AND s.versand_nr <= %s ORDER BY s.versand_nr",
-        (project_id, last_nr),
-    ).fetchall()
-
-    job = {
-        "sheet": SHEET_NAME,
-        "first_send_column": FIRST_SEND_COLUMN,
-        "last_send_column": LAST_SEND_COLUMN,
-        "first_drawing_row": FIRST_DRAWING_ROW,
-        "send_count": last_nr,
-        "mark_column": FIRST_SEND_COLUMN + last_nr - 1,
-        "cells": send_cells(sends, items, rows),
-    }
-    return f"{project_id}_Planliste_{last_nr:03d}.pdf", _render(template, job)
+    filename, workbook = export_submission_xlsx(conn, submission_id)
+    return f"{Path(filename).stem}.pdf", _render(workbook, Path(filename).suffix)
 
 
 def export_submission_xlsx(conn: Connection, submission_id: int) -> tuple[str, bytes]:
@@ -194,10 +146,7 @@ def _excel(
     yellow_codes: set[str] | None = None,
     red_send_nr: int | None = None,
 ) -> tuple[str, bytes]:
-    template = template_file(project_id)
-    if not template.is_file():
-        raise HTTPException(409, f"The original Excel file of project {project_id} was not found on the server.")
-
+    template, sources = load_original(conn, project_id)
     sections = conn.execute(
         "SELECT section_id, name, sort_order FROM drawing_sections"
         " WHERE project_id = %s ORDER BY sort_order, section_id",
@@ -208,7 +157,7 @@ def _excel(
         " WHERE project_id = %s ORDER BY sort_order, drawing_id",
         (project_id,),
     ).fetchall()
-    attach_sources(template, sections, drawings)
+    attach_sources(sources, sections, drawings)
     params = {"project": project_id, "nr": last_nr}
     sends = conn.execute(
         "SELECT versand_nr, submission_date, status, format, channel FROM submissions"
@@ -226,7 +175,7 @@ def _excel(
         params,
     ).fetchall()
     return build_workbook(
-        template.read_bytes(), sections, drawings, sends, items, send_cells,
+        template, sections, drawings, sends, items, send_cells,
         yellow_codes or set(), red_send_nr,
     )
 
@@ -260,39 +209,17 @@ def send_cells(
     return cells
 
 
-def _find_drawing_rows(template: Path, codes: list[str]) -> dict[str, int]:
-    """Số dòng của từng mã bản vẽ, tìm ở cột C của file gốc; 409 nếu mã thiếu hoặc nằm ở nhiều dòng."""
-    rows_by_code: defaultdict[str, list[int]] = defaultdict(list)
-    for row, code in read_drawing_codes(template.read_bytes()).items():
-        rows_by_code[code].append(row)
-
-    missing = [code for code in codes if code not in rows_by_code]
-    if missing:
-        raise HTTPException(
-            409,
-            f"Drawing codes not found in column C of the original Excel file: {len(missing)}. "
-            f"For example, {missing[0]}.",
-        )
-    for code in codes:
-        if len(rows_by_code[code]) > 1:
-            listed = ", ".join(map(str, rows_by_code[code]))
-            raise HTTPException(
-                409,
-                f"Drawing code {code} appears more than once in column C of the original Excel file, "
-                f"on rows {listed}.",
-            )
-    return {code: rows_by_code[code][0] for code in codes}
-
-
-def _render(template: Path, job: dict[str, Any]) -> bytes:
-    """Xuất trên bản sao trong thư mục tạm; thư mục bị xoá khi xong, kể cả khi lỗi."""
+def _render(workbook: bytes, suffix: str) -> bytes:
+    """Print the very same workbook that the submission's Excel button returns."""
     with tempfile.TemporaryDirectory(prefix="planliste-") as directory:
         work = Path(directory)
-        source = work / f"source{template.suffix}"
-        shutil.copyfile(template, source)
+        source = work / f"source{suffix}"
+        source.write_bytes(workbook)
         output = work / "planliste.pdf"
         job_file = work / "job.json"
-        job_file.write_text(json.dumps(job | {"source": str(source), "output": str(output)}), encoding="utf-8")
+        job_file.write_text(json.dumps({
+            "sheet": SHEET_NAME, "source": str(source), "output": str(output),
+        }), encoding="utf-8")
         run_render_script(job_file)
         return output.read_bytes()
 

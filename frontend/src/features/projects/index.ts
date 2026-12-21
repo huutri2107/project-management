@@ -6,6 +6,7 @@ export {
   deleteDrawing,
   deleteSection,
   downloadProjectPlanliste,
+  restorePlanliste,
   getProject,
   listProjects,
   moveDrawing,

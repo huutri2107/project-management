@@ -129,6 +129,7 @@ class DrawingListItem(ProjectDrawing):
 
 
 class ProjectDetail(Project):
+    has_original_planliste: bool
     drawings: list[ProjectDrawing]
     # Dòng tiêu đề nhóm, xen giữa các bản vẽ theo sort_order
     sections: list[ProjectSection]

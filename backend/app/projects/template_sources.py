@@ -1,11 +1,15 @@
-"""Local identity map for the original Planliste, independent of mutable sort order."""
+"""Keep the original Planliste and its row identities independent of sheet edits."""
 
 import hashlib
 import json
 import re
 from pathlib import Path
 
+from fastapi import HTTPException
+from psycopg.types.json import Jsonb
+
 from app.core.db import Connection, workspace_dir
+from app.projects.planliste import PlanlisteError, read_planliste
 
 TEMPLATE_DIR = "templates"
 
@@ -31,12 +35,7 @@ def estimated_count(project_id: str) -> int | None:
         return None
 
 
-def remember_sources(conn: Connection, project_id: str) -> None:
-    """Snapshot the original keys once under the project lock, before the first edit."""
-    template = template_file(project_id)
-    path = template.with_suffix(".sources.json")
-    if path.exists() or not template.is_file():
-        return
+def _snapshot(conn: Connection, project_id: str) -> dict:
     sources = {}
     for table, key, field in (("drawings", "drawing_id", "drawing_code"),
                               ("drawing_sections", "section_id", "name")):
@@ -44,22 +43,67 @@ def remember_sources(conn: Connection, project_id: str) -> None:
             f"SELECT {key}, {field} FROM {table} WHERE project_id = %s", (project_id,)
         ).fetchall()
         sources[key] = {str(row[key]): row[field] for row in rows}
-    temp = path.with_suffix(".tmp")
-    temp.write_text(json.dumps(sources), encoding="utf-8")
-    temp.replace(path)
+    return sources
 
 
-def attach_sources(template: Path, sections: list[dict], drawings: list[dict]) -> None:
-    """Attach original rows by snapshot ID, falling back to the stable name/code."""
-    path = template.with_suffix(".sources.json")
-    sources = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
-    for records, key, field, dest in (
-        (sections, "section_id", "name", "template_name"),
-        (drawings, "drawing_id", "drawing_code", "template_code"),
+def store_original(conn: Connection, project_id: str, content: bytes | None, sources: dict | None = None) -> None:
+    """Attach once. A project edited before restoration may already have its row map."""
+    result = conn.execute(
+        """INSERT INTO project_planlistes (project_id, original, sources) VALUES (%s, %s, %s)
+           ON CONFLICT (project_id) DO UPDATE SET original = EXCLUDED.original
+           WHERE project_planlistes.original IS NULL AND EXCLUDED.original IS NOT NULL""",
+        (project_id, content, Jsonb(sources or _snapshot(conn, project_id))),
+    )
+    if not result.rowcount and content is not None:
+        raise HTTPException(409, "This project already has its original Planliste.")
+
+
+def remember_sources(conn: Connection, project_id: str, *, before_edit: bool = False) -> bool:
+    """Adopt a legacy file once. Snapshot even a missing template's row keys before edits."""
+    query = "SELECT original IS NOT NULL AS present FROM project_planlistes WHERE project_id = %s"
+    saved = conn.execute(query, (project_id,)).fetchone()
+    if saved is not None:
+        return saved["present"]
+    path = template_file(project_id)
+    if not before_edit and not path.is_file():
+        return False
+    if not conn.execute("SELECT 1 FROM projects WHERE project_id = %s FOR NO KEY UPDATE", (project_id,)).fetchone():
+        raise HTTPException(404, "Project not found.")
+    # A concurrent import, restore or first edit may have finished while we waited.
+    saved = conn.execute(query, (project_id,)).fetchone()
+    if saved is not None:
+        return saved["present"]
+    content = None
+    if path.is_file():
+        try:
+            data = path.read_bytes()
+            if read_planliste(data).project_id == project_id:
+                content = data
+        except (OSError, PlanlisteError):
+            pass
+    if not before_edit and content is None:
+        return False
+    snapshot = path.with_suffix(".sources.json")
+    sources = json.loads(snapshot.read_text(encoding="utf-8")) if snapshot.is_file() else None
+    store_original(conn, project_id, content, sources)
+    return content is not None
+
+
+def load_original(conn: Connection, project_id: str) -> tuple[bytes, dict]:
+    query = "SELECT original, sources FROM project_planlistes WHERE project_id = %s"
+    row = conn.execute(query, (project_id,)).fetchone()
+    if row is None and remember_sources(conn, project_id):
+        row = conn.execute(query, (project_id,)).fetchone()
+    if not row or row["original"] is None:
+        raise HTTPException(409, f"Open Edit Planliste for {project_id} and restore the original Excel file.")
+    return bytes(row["original"]), row["sources"]
+
+
+def attach_sources(sources: dict, sections: list[dict], drawings: list[dict]) -> None:
+    for records, key, dest in (
+        (sections, "section_id", "template_name"),
+        (drawings, "drawing_id", "template_code"),
     ):
         for item in records:
-            # IDs can change when a project is recreated while its original
-            # workbook and source snapshot remain on disk. Fall back to the
-            # stable section name / drawing code so the exporter can still
-            # reuse the original row styles and formulas.
-            item[dest] = item[field] if sources is None else sources[key].get(str(item[key]), item[field])
+            # A newly created drawing must not inherit private notes from a reused code.
+            item[dest] = sources[key].get(str(item[key]))
