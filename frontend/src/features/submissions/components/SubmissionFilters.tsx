@@ -29,7 +29,7 @@ export function filterSubmissions(
     (!filters.dateTo || submission.submission_date <= filters.dateTo) &&
     (!filters.extraCharges || submission.additional_cost === (filters.extraCharges === 'yes')) &&
     (!filters.overtime || submission.overtime === (filters.overtime === 'yes')) &&
-    (!filters.teamId || submission.team_id === Number(filters.teamId)) &&
+    (!filters.teamId || submission.team_ids.includes(Number(filters.teamId))) &&
     (!filters.status || submission.status === filters.status),
   )
 }

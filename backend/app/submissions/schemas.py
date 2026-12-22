@@ -30,6 +30,7 @@ class Submission(BaseModel):
     overtime: bool
     overtime_hours: float | None = None
     team_id: int | None = None
+    team_ids: list[int] = []
     team_name: str | None = None
     has_collecting_hours: bool = False
     drawing_count: int
@@ -60,6 +61,8 @@ class SubmissionDrawing(Drawing):
 
 class SubmissionDetail(Submission):
     note: str
+    drawing_teams: dict[int, int]
+    team_names: dict[int, str]
     drawings: list[SubmissionDrawing]
 
 
@@ -84,7 +87,12 @@ class SubmissionItemUpdate(BaseModel):
         return value
 
 
-class SubmissionCreate(BaseModel):
+class TeamAssignments(BaseModel):
+    team_ids: list[DbId] | None = None
+    drawing_teams: dict[DbId, DbId] = {}
+
+
+class SubmissionCreate(TeamAssignments):
     # extra="forbid": versand_nr và index do app tính, gửi lên là lỗi chứ không lặng lẽ bỏ qua
     model_config = ConfigDict(extra="forbid")
 
@@ -129,13 +137,13 @@ class SubmissionCreate(BaseModel):
         return self
 
 
-class SubmissionNoteUpdate(BaseModel):
+class SubmissionNoteUpdate(TeamAssignments):
     model_config = ConfigDict(extra="forbid")
 
     note: str
 
 
-class SubmissionUpdate(BaseModel):
+class SubmissionUpdate(TeamAssignments):
     model_config = ConfigDict(extra="forbid")
 
     submission_date: Annotated[date, Field(ge=date(2000, 1, 1), le=date(2099, 12, 31))]

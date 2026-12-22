@@ -6,8 +6,10 @@ import { SearchInput } from '../../../shared/components/SearchInput'
 import { DrawingGroup } from './DrawingGroup'
 import { canRevise } from './IndexChange'
 import type { NextIndexMap } from './useNextIndex'
+import type { DrawingTeams } from './useDrawingTeams'
 
 interface Props {
+  assignments: DrawingTeams
   drawings: ProjectDrawing[]
   selected: Set<number>
   revised: Set<number>
@@ -54,6 +56,9 @@ export function DrawingPicker(props: Props) {
   // Đang tìm thì luôn mở nhóm để thấy kết quả
   const isOpen = (section: string) => terms.length > 0 || !collapsed.has(section)
   const visible = [...groups].flatMap(([section, items]) => (isOpen(section) ? items : []))
+  const teamRows = props.assignments.multiple
+    ? visible.map(d => d.drawing_id).filter(id => selected.has(id))
+    : []
   const blocks = [...Map.groupBy(drawings, sectionOf)]
   const allChosen = matches.every((drawing) => selected.has(drawing.drawing_id))
   const revisable = drawings
@@ -126,6 +131,7 @@ export function DrawingPicker(props: Props) {
   }
 
   function handleListKey(event: KeyboardEvent) {
+    if ((event.target as Element).matches('select')) return
     const row = (event.target as Element).closest('li')
     if (event.key.toLowerCase() === 'r' && !event.ctrlKey && !event.metaKey) {
       row?.querySelector<HTMLInputElement>('input.revise')?.click()
@@ -175,6 +181,12 @@ export function DrawingPicker(props: Props) {
           {selected.size > 0 && chip('selected', 'Selected', selected.size)}
         </div>
         <div className="picker-status">
+          {teamRows.length > 1 && (
+            <span className="team-shortcuts">
+              Choose a team, then <kbd>Shift</kbd> + click the last team field for a range or
+              {' '}<kbd>Ctrl</kbd> + click individual team fields.
+            </span>
+          )}
           {(terms.length > 0 || block) && matches.length > 0 && (
             <button type="button" className="ghost small" onClick={() => select(matches, !allChosen)}>
               {allChosen ? 'Clear' : 'Select'} {matches.length} shown
@@ -196,6 +208,8 @@ export function DrawingPicker(props: Props) {
         )}
         {[...groups].map(([section, items]) => (
           <DrawingGroup
+            assignments={props.assignments}
+            teamRows={teamRows}
             key={section}
             section={section}
             drawings={items}

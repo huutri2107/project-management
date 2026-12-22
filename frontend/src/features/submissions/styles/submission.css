@@ -267,7 +267,7 @@ button.pdf-button.error {
   gap: var(--space-2);
 }
 
-.team-control select,
+.team-picker,
 .team-add input {
   flex: 1;
   min-width: 0;
@@ -280,6 +280,28 @@ button.pdf-button.error {
 
 .team-add {
   margin-top: var(--space-2);
+}
+
+.team-picker > button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  font-weight: 400;
+  background: var(--color-bg-field);
+  border-color: var(--color-control-border);
+}
+
+.team-picker > button span,
+.team-picker .menu-item span,
+.assigned-teams {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.team-picker .menu-panel {
+  width: 100%;
+  min-width: 0;
+  max-height: min(18rem, 36vh);
 }
 
 .form-hint {
@@ -424,6 +446,35 @@ button.pdf-button.error {
   color: var(--color-text);
 }
 
+.selection select {
+  width: min(43%, 10rem);
+  min-width: 0;
+  padding-block: 0.25rem;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+}
+
+.selection select:invalid {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-muted);
+}
+
+.selection:has(.drawing-team) {
+  container-type: inline-size;
+}
+
+@container (max-width: 21rem) {
+  .selection li:has(select) {
+    flex-wrap: wrap;
+  }
+
+  .selection li select {
+    order: 1;
+    width: 100%;
+    margin-bottom: var(--space-2);
+  }
+}
+
 .selection li {
   display: flex;
   align-items: center;
@@ -550,6 +601,7 @@ button.chip[aria-pressed='true'] em {
 }
 
 .picker-list {
+  container-type: inline-size;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -633,6 +685,76 @@ div.drawing-row {
 
 div.drawing-row:hover {
   background: var(--color-bg-subtle);
+}
+
+.team-shortcuts {
+  color: var(--color-text-muted);
+  line-height: 1.6;
+}
+
+.with-teams {
+  --team-width: clamp(7rem, 18cqi, 12rem);
+}
+
+.with-teams .drawing-row {
+  grid-template-columns: 1rem minmax(0, 1fr) var(--team-width) 9rem;
+}
+
+.with-teams .team-column {
+  width: var(--team-width);
+  margin-left: auto;
+  text-align: left;
+  font-size: var(--text-xs);
+  color: var(--color-text-faint);
+}
+
+.with-teams .picker-column {
+  width: 9rem;
+  margin-left: 0;
+}
+
+.with-teams .index-preview {
+  grid-column: -2;
+}
+
+.drawing-row .drawing-team {
+  min-width: 0;
+  width: 100%;
+  padding-block: 0.25rem;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+}
+
+@container (max-width: 51rem) {
+  .with-teams label.drawing-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+@container (max-width: 36rem) {
+  .with-teams .drawing-row {
+    grid-template-columns: 1rem minmax(0, 1fr) auto;
+    row-gap: var(--space-1);
+  }
+
+  .with-teams .team-column {
+    display: none;
+  }
+
+  .with-teams .picker-column {
+    width: auto;
+    margin-left: auto;
+  }
+
+  .drawing-row .drawing-team {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+
+  .with-teams .index-preview {
+    grid-row: 1;
+  }
 }
 
 div.drawing-row.checked {

@@ -19,6 +19,7 @@ class Snapshot:
     row: dict | None
     items: list[dict]
     hours: dict | None
+    extra_teams: list[int]
 
 
 @dataclass
@@ -43,6 +44,9 @@ def _read(conn: Connection, sid: int) -> Snapshot:
         conn.execute("SELECT * FROM submissions WHERE submission_id=%s FOR UPDATE", args).fetchone(),
         conn.execute("SELECT * FROM submission_items WHERE submission_id=%s ORDER BY drawing_id", args).fetchall(),
         conn.execute("SELECT * FROM collecting_hours_files WHERE submission_id=%s FOR UPDATE", args).fetchone(),
+        [r["team_id"] for r in conn.execute(
+            "SELECT team_id FROM submission_extra_teams WHERE submission_id=%s ORDER BY team_id", args
+        )],
     )
 
 
@@ -117,12 +121,14 @@ def _restore(conn: Connection, change: Change):
                     sql.SQL(",").join(sql.SQL("{}={}").format(sql.Identifier(k), sql.Placeholder(k)) for k in fields)
                 ), before.row,
             )
+        if before.extra_teams != change.after.extra_teams:
+            service._set_extra_teams(conn, sid, before.extra_teams)
         if before.items != change.after.items:
             conn.execute("DELETE FROM submission_items WHERE submission_id=%s", (sid,))
             with conn.cursor() as cursor:
                 cursor.executemany(
-                    "INSERT INTO submission_items (submission_id,drawing_id,revision_index) "
-                    "VALUES (%(submission_id)s,%(drawing_id)s,%(revision_index)s)", before.items
+                    "INSERT INTO submission_items (submission_id,drawing_id,revision_index,assigned_team_id) "
+                    "VALUES (%(submission_id)s,%(drawing_id)s,%(revision_index)s,%(assigned_team_id)s)", before.items
                 )
     conn.execute(
         "UPDATE submissions s SET versand_nr=v.nr FROM unnest(%s::bigint[],%s::integer[]) AS v(id,nr) "

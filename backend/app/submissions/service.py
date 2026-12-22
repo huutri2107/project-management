@@ -16,13 +16,21 @@ SELECT s.submission_id, s.project_id, p.project_name, s.versand_nr, s.submission
        s.duration_days, s.subject, s.note, s.status, s.format, s.channel, s.additional_cost, s.overtime,
        s.overtime_hours,
        s.extra_charge_id,
-       s.team_id, t.team_name,
+       s.team_id, assigned.team_ids, assigned.team_name, assigned.team_names,
        EXISTS (SELECT 1 FROM collecting_hours_files h WHERE h.submission_id = s.submission_id)
            AS has_collecting_hours,
        (SELECT count(*) FROM submission_items i WHERE i.submission_id = s.submission_id) AS drawing_count
 FROM submissions s
 JOIN projects p USING (project_id)
-LEFT JOIN teams t ON t.team_id = s.team_id
+CROSS JOIN LATERAL (
+    SELECT coalesce(array_agg(t.team_id ORDER BY t.team_id), '{}'::bigint[]) AS team_ids,
+           string_agg(t.team_name, ' · ' ORDER BY t.team_id) AS team_name,
+           coalesce(json_object_agg(t.team_id, t.team_name), '{}'::json) AS team_names
+    FROM teams t
+    WHERE t.team_id = s.team_id OR t.team_id IN (
+        SELECT x.team_id FROM submission_extra_teams x WHERE x.submission_id = s.submission_id
+    )
+) assigned
 """
 
 
@@ -40,11 +48,41 @@ def create_team(conn: Connection, data: TeamCreate) -> dict[str, Any]:
         raise HTTPException(409, f"Team '{data.team_name}' already exists.") from None
 
 
-def require_team(conn: Connection, team_id: int | None) -> None:
-    if team_id is not None and conn.execute(
-        "SELECT 1 FROM teams WHERE team_id = %s", (team_id,)
-    ).fetchone() is None:
-        raise HTTPException(422, f"Team {team_id} was not found.")
+def _validate_teams(
+    conn: Connection, data: SubmissionCreate | SubmissionUpdate | SubmissionNoteUpdate, drawing_ids: list[int]
+) -> list[int]:
+    legacy = getattr(data, "team_id", None)
+    ids = data.team_ids if data.team_ids is not None else ([legacy] if legacy else [])
+    if len(ids) != len(set(ids)) or (legacy and legacy not in ids):
+        raise HTTPException(422, "Select each team only once and use a consistent team list.")
+    if ids:
+        found = {r["team_id"] for r in conn.execute("SELECT team_id FROM teams WHERE team_id=ANY(%s)", (ids,))}
+        if missing := set(ids) - found:
+            raise HTTPException(422, f"Team {min(missing)} was not found.")
+    owners = data.drawing_teams
+    if not set(owners.values()) <= set(ids) or not owners.keys() <= set(drawing_ids):
+        raise HTTPException(422, "Assignments must use selected drawings and teams.")
+    if len(ids) > 1 and owners.keys() != set(drawing_ids):
+        raise HTTPException(422, "Choose a team for every selected drawing.")
+    return sorted(ids)
+
+
+def _set_extra_teams(conn: Connection, sid: int, ids: list[int]) -> None:
+    conn.execute("DELETE FROM submission_extra_teams WHERE submission_id=%s", (sid,))
+    if ids:
+        conn.execute(
+            "INSERT INTO submission_extra_teams (submission_id, team_id) SELECT %s, unnest(%s::bigint[])",
+            (sid, ids),
+        )
+
+
+def _insert_items(conn: Connection, sid: int, indexes: dict[int, str], owners: dict[int, int]) -> None:
+    with conn.cursor() as cursor:
+        cursor.executemany(
+            "INSERT INTO submission_items (submission_id, drawing_id, revision_index, assigned_team_id)"
+            " VALUES (%s, %s, %s, %s)",
+            [(sid, drawing_id, index, owners.get(drawing_id)) for drawing_id, index in indexes.items()],
+        )
 
 
 def with_next_index(drawings: list[dict[str, Any]], index_mode: IndexMode = "alphabetic") -> list[dict[str, Any]]:
@@ -156,12 +194,13 @@ def get_submission(conn: Connection, submission_id: int) -> dict[str, Any]:
     if submission is None:
         raise submission_not_found(submission_id)
     drawings = conn.execute(
-        "SELECT d.drawing_id, d.drawing_code, d.drawing_name, d.section, i.revision_index"
+        "SELECT d.drawing_id, d.drawing_code, d.drawing_name, d.section, i.revision_index, i.assigned_team_id"
         " FROM submission_items i JOIN drawings d ON d.drawing_id = i.drawing_id"
         " WHERE i.submission_id = %s ORDER BY d.drawing_id",
         (submission_id,),
     ).fetchall()
-    return submission | {"drawings": drawings}
+    owners = {d["drawing_id"]: d["assigned_team_id"] for d in drawings if d["assigned_team_id"] is not None}
+    return submission | {"drawings": drawings, "drawing_teams": owners}
 
 
 def mark_submission_done(conn: Connection, submission_id: int, data: SubmissionDone) -> list[dict[str, Any]]:
@@ -265,10 +304,28 @@ def update_submission(
             raise submission_not_found(submission_id)
         _lock_project(conn, found["project_id"])
         if isinstance(data, SubmissionNoteUpdate):
-            # Updating a note must never recalculate imported revision indexes.
+            # Updating notes and teams must never recalculate imported revision indexes.
+            if data.team_ids is not None or data.drawing_teams:
+                drawing_ids = [r["drawing_id"] for r in conn.execute(
+                    "SELECT drawing_id FROM submission_items WHERE submission_id=%s", (submission_id,)
+                )]
+                ids = _validate_teams(conn, data, drawing_ids)
+                _set_extra_teams(conn, submission_id, ids[1:])
+                conn.execute("UPDATE submissions SET team_id=%s WHERE submission_id=%s",
+                             (ids[0] if ids else None, submission_id))
+                with conn.cursor() as cursor:
+                    cursor.executemany(
+                        "UPDATE submission_items SET assigned_team_id=%s WHERE submission_id=%s AND drawing_id=%s",
+                        [(data.drawing_teams[d] if len(ids) > 1 else None, submission_id, d) for d in drawing_ids],
+                    )
             conn.execute("UPDATE submissions SET note = %s WHERE submission_id = %s", (data.note, submission_id))
             return get_submission(conn, submission_id)
-        require_team(conn, data.team_id)
+        if data.team_ids is None and conn.execute(
+            "SELECT 1 FROM submission_extra_teams WHERE submission_id=%s", (submission_id,)
+        ).fetchone():
+            raise HTTPException(422, "Include the full team list when editing a shared submission.")
+        ids = _validate_teams(conn, data, data.drawing_ids)
+        _set_extra_teams(conn, submission_id, ids[1:])
         conn.execute(
             "UPDATE submissions SET submission_date = %s, subject = %s, note = COALESCE(%s, note), status = %s,"
             " additional_cost = %s, extra_charge_id = %s, overtime = %s, overtime_hours = %s,"
@@ -282,7 +339,7 @@ def update_submission(
                 data.extra_charge_id,
                 data.overtime,
                 data.overtime_hours,
-                data.team_id,
+                ids[0] if ids else None,
                 submission_id,
             ),
         )
@@ -301,12 +358,7 @@ def update_submission(
         )
         indexes = indexes_to_send(drawings, set(data.revised_ids), data.index_mode)
         conn.execute("DELETE FROM submission_items WHERE submission_id = %s", (submission_id,))
-        with conn.cursor() as cursor:
-            cursor.executemany(
-                "INSERT INTO submission_items (submission_id, drawing_id, revision_index)"
-                " VALUES (%s, %s, %s)",
-                [(submission_id, drawing_id, index) for drawing_id, index in indexes.items()],
-            )
+        _insert_items(conn, submission_id, indexes, data.drawing_teams if len(ids) > 1 else {})
         return get_submission(conn, submission_id)
 
 
@@ -359,15 +411,9 @@ def duplicate_submission(conn: Connection, submission_id: int) -> dict[str, Any]
                 source["team_id"],
             ),
         ).fetchone()["submission_id"]
-        with conn.cursor() as cursor:
-            cursor.executemany(
-                "INSERT INTO submission_items (submission_id, drawing_id, revision_index)"
-                " VALUES (%s, %s, %s)",
-                [
-                    (duplicate_id, drawing["drawing_id"], drawing["revision_index"])
-                    for drawing in source["drawings"]
-                ],
-            )
+        _set_extra_teams(conn, duplicate_id, [t for t in source["team_ids"] if t != source["team_id"]])
+        _insert_items(conn, duplicate_id, {d["drawing_id"]: d["revision_index"] for d in source["drawings"]},
+                      source["drawing_teams"])
         _renumber_submissions(conn, source["project_id"])
         return get_submission(conn, duplicate_id)
 
@@ -424,7 +470,7 @@ def create_submission(conn: Connection, project_id: str, data: SubmissionCreate)
     with conn.transaction():
         if not _lock_project(conn, project_id):
             raise project_not_found(project_id)
-        require_team(conn, data.team_id)
+        ids = _validate_teams(conn, data, data.drawing_ids)
 
         drawings = drawings_with_current_index(
             conn, project_id, data.drawing_ids, before_date=data.submission_date
@@ -448,13 +494,11 @@ def create_submission(conn: Connection, project_id: str, data: SubmissionCreate)
                 data.extra_charge_id,
                 data.overtime,
                 data.overtime_hours,
-                data.team_id,
+                ids[0] if ids else None,
             ),
         ).fetchone()["submission_id"]
-        with conn.cursor() as cursor:
-            cursor.executemany(
-                "INSERT INTO submission_items (submission_id, drawing_id, revision_index) VALUES (%s, %s, %s)",
-                [(submission_id, drawing_id, index) for drawing_id, index in indexes.items()],
-            )
+        if len(ids) > 1:
+            _set_extra_teams(conn, submission_id, ids[1:])
+        _insert_items(conn, submission_id, indexes, data.drawing_teams if len(ids) > 1 else {})
         _renumber_submissions(conn, project_id)
         return get_submission(conn, submission_id)

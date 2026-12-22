@@ -74,7 +74,8 @@ function DrawingQuantity({ total, estimate }: { total: number; estimate: number 
 
 const teamColors = [blue, '#b698ff', green, amber, '#f389a6', '#5fced6']
 
-function TeamParticipation({ teams, metric }: {
+function TeamParticipation({ teams, metric, uniqueSubmissions }: {
+  uniqueSubmissions?: number
   teams: DashboardStats['teams']
   metric: 'drawing_count' | 'submission_count'
 }) {
@@ -86,7 +87,8 @@ function TeamParticipation({ teams, metric }: {
       : teamColors[id - 1] ?? `hsl(${(id * 137.508) % 360} 58% 48%)`
     return [team.team_name ?? 'Unassigned', team[metric], color]
   })
-  const noun = submissions ? 'Submission' : 'Drawing'
+  const shared = uniqueSubmissions !== undefined && total > uniqueSubmissions
+  const noun = shared ? 'Participation' : submissions ? 'Submission' : 'Drawing'
 
   return (
     <section className="chart-teams chart-team-card">
@@ -145,7 +147,7 @@ function Charts({ stats, project }: { stats: DashboardStats; project: Project })
         <DrawingQuantity total={total} estimate={project.estimated_drawing_count} />
       </section>
       <TeamParticipation teams={stats.teams} metric="drawing_count" />
-      <TeamParticipation teams={stats.teams} metric="submission_count" />
+      <TeamParticipation teams={stats.teams} metric="submission_count" uniqueSubmissions={project.submission_count} />
     </div>
   )
 }

@@ -249,6 +249,9 @@ def test_create_returns_and_stores_the_submission(
         "overtime": False,
         "overtime_hours": None,
         "team_id": None,
+        "team_ids": [],
+        "team_names": {},
+        "drawing_teams": {},
         "team_name": None,
         "has_collecting_hours": False,
         "drawing_count": 2,
@@ -266,6 +269,46 @@ def test_create_returns_and_stores_the_submission(
         "SELECT DISTINCT d.project_id FROM submission_items i JOIN drawings d USING (drawing_id)"
     ).fetchall()
     assert stored == [{"project_id": PROJECT}]
+
+
+def test_shared_submission_teams(client, conn, drawings):
+    a, b = [row["team_id"] for row in conn.execute("SELECT team_id FROM teams ORDER BY team_id LIMIT 2")]
+    owners = {str(d): a if i == 0 else b for i, d in enumerate(drawings)}
+    created = create(client, drawings, team_ids=[b, a], drawing_teams=owners, overtime=True, overtime_hours=3)
+    path = f"/api/submissions/{created['submission_id']}"
+    assert created["team_ids"] == [a, b]
+    assert created["team_name"] == "Team 1 · Team 2"
+    assert created["drawing_teams"] == owners
+    assert client.get("/api/submissions").json()[0]["team_ids"] == [a, b]
+    stats = client.get(f"/api/projects/{PROJECT}/dashboard").json()
+    assert stats["ot_hours"] == 3
+    assert [(t["team_id"], t["drawing_count"], t["submission_count"]) for t in stats["teams"]] == [
+        (a, 1, 1), (b, 2, 1)
+    ]
+    duplicate = client.post(path + "/duplicate").json()
+    assert duplicate["drawing_teams"] == owners and duplicate["team_ids"] == [a, b]
+    assert duplicate["overtime"] is False
+    token = str(uuid4())
+    response = client.patch(path, headers={"X-Timeline-Action": token}, json={"note": "Updated", "team_ids": [b]})
+    assert response.json()["team_ids"] == [b] and response.json()["drawing_teams"] == {}
+    assert client.post("/api/timeline/undo/" + token).status_code == 204
+    assert client.get(path).json() == created
+
+
+def test_assign_teams_to_imported_drawings(client, conn, drawings):
+    a, b = [row["team_id"] for row in conn.execute("SELECT team_id FROM teams ORDER BY team_id LIMIT 2")]
+    first, second, other = drawings
+    sid = add_history(conn, PROJECT, 1, {first: "c", second: "7"})
+    path = f"/api/submissions/{sid}"
+    for invalid in ({first: a}, {first: a, second: b, other: b}, {first: a, second: 99999}):
+        assert client.patch(path, json={"note": "", "team_ids": [a, b], "drawing_teams": invalid}).status_code == 422
+    assert client.get(path).json()["team_ids"] == []
+    owners = {str(first): b, str(second): a}
+    updated = client.patch(path, json={"note": "", "team_ids": [a, b], "drawing_teams": owners}).json()
+    assert updated["drawing_teams"] == owners
+    assert [d["revision_index"] for d in updated["drawings"]] == ["c", "7"]
+    assert client.patch(path, json={"note": "ok"}).json()["drawing_teams"] == owners
+    assert client.patch(path, json={"note": "ok", "team_ids": []}).json()["team_ids"] == []
 
 
 def test_submission_note(client, conn, drawings):

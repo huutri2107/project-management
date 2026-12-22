@@ -1,11 +1,13 @@
 import { useState } from 'react'
 
 import type { Project } from '../../projects'
-import { createTeam, listTeams } from '../api/submissions'
+import { createTeam } from '../api/submissions'
 import type { CodeMeaning } from '../../../shared/lib/codes'
 import { Dropdown } from '../../../shared/components/Dropdown'
 import { ErrorMessage } from '../../../shared/components/ErrorMessage'
-import { useAsync } from '../../../shared/hooks/useAsync'
+import type { DrawingTeams } from './useDrawingTeams'
+import { usePopover } from '../../../shared/hooks/usePopover'
+import { Icon } from '../../../shared/components/Icon'
 import {
   STATUS,
   type Channel,
@@ -48,10 +50,11 @@ export interface Fields {
   extra_charge_id: string | null
   overtime: boolean
   overtime_hours: number | null
-  team_id: number | null
+  team_ids: number[]
 }
 
 interface Props {
+  teams: DrawingTeams['teams']
   projects: Project[]
   projectId: string
   fields: Fields
@@ -66,6 +69,7 @@ export const isValidDate = (date: string) => /^20\d\d-\d\d-\d\d$/.test(date)
 
 /** Dự án, status và cách tăng index. Ngày lấy từ điểm được chọn trên timeline. */
 export function SubmissionFields({
+  teams,
   projects,
   projectId,
   fields,
@@ -75,28 +79,39 @@ export function SubmissionFields({
   onProject,
   onChange,
 }: Props) {
-  const teams = useAsync((signal) => listTeams(signal), [])
+  const picker = usePopover()
+  const selectedNames = teams.data?.filter(team => fields.team_ids.includes(team.team_id))
+    .map(team => team.team_name).join(' · ')
   const [addingTeam, setAddingTeam] = useState(false)
   const [teamName, setTeamName] = useState('')
   const [teamError, setTeamError] = useState<Error>()
+  const [creatingTeam, setCreatingTeam] = useState(false)
+
+  function toggleTeam(id: number, checked: boolean) {
+    const ids = checked ? [...fields.team_ids, id] : fields.team_ids.filter(value => value !== id)
+    onChange({ ...fields, team_ids: ids })
+  }
 
   async function addTeam() {
     const name = teamName.trim()
-    if (!name) return
+    if (!name || creatingTeam) return
+    setCreatingTeam(true)
     setTeamError(undefined)
     try {
       const team = await createTeam(name)
-      onChange({ ...fields, team_id: team.team_id })
+      toggleTeam(team.team_id, true)
       setTeamName('')
       setAddingTeam(false)
       teams.reload()
     } catch (error) {
       setTeamError(error as Error)
+    } finally {
+      setCreatingTeam(false)
     }
   }
 
   return (
-    <fieldset className="form-fields" disabled={disabled}>
+    <fieldset className="form-fields" disabled={disabled || creatingTeam}>
       {showProject && (
         <Dropdown
           label="Project"
@@ -123,21 +138,30 @@ export function SubmissionFields({
       </label>
 
       <div className="field">
-        <span>Assigned team</span>
+        <span>Assigned teams</span>
         <div className="team-control">
-          <select
-            value={fields.team_id ?? ''}
-            onChange={(event) =>
-              onChange({ ...fields, team_id: event.target.value ? Number(event.target.value) : null })
-            }
-          >
-            <option value="">No team</option>
-            {(teams.data ?? []).map((team) => (
-              <option key={team.team_id} value={team.team_id}>
-                {team.team_name}
-              </option>
-            ))}
-          </select>
+          <div className="menu team-picker" {...picker.rootProps}>
+            <button
+              type="button"
+              aria-label={`Assigned teams: ${selectedNames || 'No team'}`}
+              aria-expanded={picker.open}
+              onClick={() => picker.setOpen(!picker.open)}
+            >
+              <span>{selectedNames || (fields.team_ids.length ? 'Loading teams…' : 'No team')}</span>
+              <Icon name="down" />
+            </button>
+            {picker.open && (
+              <div className="menu-panel" role="group" aria-label="Assigned teams">
+                {(teams.data ?? []).map(({ team_id, team_name }) => (
+                  <label className="menu-item" key={team_id}>
+                    <input type="checkbox" checked={fields.team_ids.includes(team_id)}
+                      onChange={event => toggleTeam(team_id, event.target.checked)} />
+                    <span>{team_name}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
           <button type="button" className="small" onClick={() => setAddingTeam((open) => !open)}>
             {addingTeam ? 'Cancel' : '+ Add team'}
           </button>

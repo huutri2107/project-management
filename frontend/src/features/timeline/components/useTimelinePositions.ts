@@ -16,7 +16,7 @@ function readPositions(key: string): Positions {
 }
 
 /** Store a fraction of the usable project height so positions survive resizing and zoom. */
-export function useTimelinePositions(projectId: string, cards: Placed[], height: number, zoom: Zoom) {
+export function useTimelinePositions(projectId: string, cards: Placed[], height: number, zoom: Zoom, teamSpace: number) {
   const key = useWorkspaceKey(`timeline.positions:${projectId}`)
   const [positions, setPositions] = useState(() => readPositions(key))
   const track = useRef<HTMLDivElement>(null)
@@ -32,9 +32,11 @@ export function useTimelinePositions(projectId: string, cards: Placed[], height:
   }, [])
 
   // The automatic lanes are centered within the project track.
-  const min = (height - trackHeight) / 2
-  const max = height - ZOOMS[zoom].cardHeight - min
-  const bounds = useMemo(() => ({ min, max, zoom }), [min, max, zoom])
+  const offset = (height - trackHeight) / 2
+  const min = offset + teamSpace
+  const max = height - ZOOMS[zoom].cardHeight - offset
+  const laneHeight = ZOOMS[zoom].cardHeight + teamSpace
+  const bounds = useMemo(() => ({ min, max, laneHeight }), [min, max, laneHeight])
   const placed = useMemo(() => {
     const adjusted = cards.map((card) => {
       const ratio = positions[card.submission.submission_id]

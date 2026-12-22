@@ -86,7 +86,7 @@ def project_dashboard(conn: Connection, project_id: str) -> ProjectDashboard:
         FROM projects p
         LEFT JOIN drawings d USING (project_id)
         LEFT JOIN LATERAL (
-            SELECT s.status, s.team_id FROM submission_items i
+            SELECT s.status, COALESCE(i.assigned_team_id, s.team_id) AS team_id FROM submission_items i
             JOIN submissions s USING (submission_id)
             WHERE i.drawing_id = d.drawing_id AND s.project_id = p.project_id
             ORDER BY s.versand_nr DESC LIMIT 1
@@ -111,6 +111,13 @@ def project_dashboard(conn: Connection, project_id: str) -> ProjectDashboard:
     ).fetchall()
     # Count submissions independently of the drawings they contain, including empty sends.
     team_submissions = Counter((s["team_id"], s["team_name"]) for s in submissions)
+    # Count each collaborating team once without multiplying the project's hours.
+    for row in conn.execute(
+        "SELECT t.team_id, t.team_name, count(*) AS n FROM submission_extra_teams x "
+        "JOIN submissions s USING (submission_id) JOIN teams t ON t.team_id=x.team_id "
+        "WHERE s.project_id=%s GROUP BY t.team_id ORDER BY t.team_id", (project_id,),
+    ):
+        team_submissions[row["team_id"], row["team_name"]] += row["n"]
     team_drawings = {group["team_id"]: group["drawing_count"] for group in groups}
     return ProjectDashboard(
         teams=[

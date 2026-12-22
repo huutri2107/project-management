@@ -24,8 +24,8 @@ export function SubmissionDetails({ submission }: Props) {
         <dd>{additional_cost ? `Yes · ${extra_charge_id || '--'}` : 'No'}</dd>
         <dt>Overtime</dt>
         <dd>{overtime ? `Yes · ${overtime_hours ? `${overtime_hours} h` : '--'}` : 'No'}</dd>
-        <dt>Assigned team</dt>
-        <dd>{team_name || 'No team'}</dd>
+        <dt>Assigned teams</dt>
+        <dd className="assigned-teams">{team_name || 'No team'}</dd>
         {submission.note?.trim() && (
           <>
             <dt>Note</dt>
@@ -51,6 +51,11 @@ export function SubmissionDetails({ submission }: Props) {
                 <div>
                   <DrawingCode code={drawing.drawing_code} />
                   <small>{drawing.drawing_name}</small>
+                  {submission.team_ids.length > 1 && (
+                    <small className="assigned-teams">
+                      {submission.team_names[submission.drawing_teams[drawing.drawing_id]!] ?? 'No team'}
+                    </small>
+                  )}
                 </div>
                 <span className="index">
                   <span className="sr-only">index </span>

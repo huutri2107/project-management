@@ -6,8 +6,12 @@ import { Icon } from '../../../shared/components/Icon'
 import { plural } from '../../../shared/lib/text'
 import { canRevise, IndexChange } from './IndexChange'
 import type { NextIndexMap } from './useNextIndex'
+import type { DrawingTeams } from './useDrawingTeams'
+import { DrawingTeamSelect } from './DrawingTeamSelect'
 
 interface Props {
+  assignments: DrawingTeams
+  teamRows: number[]
   section: string
   drawings: ProjectDrawing[]
   selected: Set<number>
@@ -33,7 +37,7 @@ export function DrawingGroup(props: Props) {
   }, [chosen, drawings.length])
 
   return (
-    <section className="picker-group">
+    <section className={props.assignments.multiple ? 'picker-group with-teams' : 'picker-group'}>
       <header>
         <input
           ref={checkbox}
@@ -54,6 +58,7 @@ export function DrawingGroup(props: Props) {
           <span>
             {chosen > 0 ? `${chosen} of ${drawings.length} selected` : plural(drawings.length, 'drawing')}
           </span>
+          {props.assignments.multiple && <span className="team-column">Team</span>}
           <span className="picker-column">Increase · Index</span>
         </button>
       </header>
@@ -82,6 +87,9 @@ export function DrawingGroup(props: Props) {
                     <DrawingCode code={drawing.drawing_code} mark={mark} />
                     <span className="drawing-name">{mark(drawing.drawing_name ?? '')}</span>
                   </label>
+                  {checked && props.assignments.multiple && (
+                    <DrawingTeamSelect drawing={drawing} assignments={props.assignments} order={props.teamRows} />
+                  )}
                   <span className="index-preview">
                     {checked && drawing.current_index !== null && (
                       <label className="revise-option" title="Increase this drawing's index">
