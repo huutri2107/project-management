@@ -13,7 +13,7 @@ import { Skeleton } from '../../../shared/components/Loading'
 import { DrawingPicker } from './DrawingPicker'
 import { ProjectChooser } from './ProjectChooser'
 import { SelectionSummary } from './SelectionSummary'
-import { useTeams } from './useTeams'
+import { useDrawingTeams } from './useDrawingTeams'
 import { isValidDate, SubmissionFields, SubmissionNote, type Fields } from './SubmissionFields'
 import { useNextIndex } from './useNextIndex'
 import { useSaveSubmission } from './useSaveSubmission'
@@ -60,7 +60,7 @@ export function SubmissionForm(props: Props) {
   // useAsync cÃ²n giá»¯ dá»¯ liá»‡u cÅ© trong lÃºc táº£i dá»± Ã¡n má»›i
   const detail = project.data?.project_id === projectId ? project.data : undefined
   const drawingIds = [...selected].sort((a, b) => a - b)
-  const teams = useTeams()
+  const assignments = useDrawingTeams(fields.team_ids, selected)
   const preview = useNextIndex(projectId, drawingIds, fields.index_mode, fields.submission_date)
   const { save, saving, error: saveError, clearError } = useSaveSubmission(props)
 
@@ -80,7 +80,7 @@ export function SubmissionForm(props: Props) {
       submission.project_id === projectId && submission.submission_date <= date,
     ).length +
       1
-  const canSave =
+  const canSave = !assignments.missing &&
     Boolean(detail) && isValidDate(date) && preview.ready && exhaustedIndexes.length === 0 &&
     (!fields.overtime || fields.overtime_hours === null || fields.overtime_hours > 0) && !saving
 
@@ -111,6 +111,7 @@ export function SubmissionForm(props: Props) {
   function submit() {
     if (detail && canSave) save(detail, {
         ...fields,
+        drawing_teams: assignments.data,
         note,
         format: 'S',
         drawing_ids: drawingIds,
@@ -157,6 +158,8 @@ export function SubmissionForm(props: Props) {
               'Choose a project to continue.'
             ) : selected.size === 0 ? (
               'Select at least one drawing.'
+            ) : assignments.missing ? (
+              'Choose a team for each selected drawing.'
             ) : (
               <>
                 <b>
@@ -180,7 +183,7 @@ export function SubmissionForm(props: Props) {
         <div className="compose-column">
           <div className="compose-side">
             <SubmissionFields
-              teams={teams}
+              teams={assignments.teams}
               projects={projects}
               projectId={projectId}
               fields={fields}
@@ -221,6 +224,7 @@ export function SubmissionForm(props: Props) {
 
             {detail && (
               <SelectionSummary
+                assignments={assignments}
                 drawings={detail.drawings}
                 selected={selected}
                 revised={revised}
@@ -251,6 +255,7 @@ export function SubmissionForm(props: Props) {
           )}
           {detail && (
             <DrawingPicker
+              assignments={assignments}
               key={detail.project_id}
               drawings={detail.drawings}
               selected={selected}

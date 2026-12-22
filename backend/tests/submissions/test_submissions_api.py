@@ -295,26 +295,12 @@ def test_shared_submission_teams(client, conn, drawings):
     assert client.get(path).json() == created
 
 
-def test_shared_submission_without_per_drawing_teams(client, conn, drawings):
-    a, b = [row["team_id"] for row in conn.execute("SELECT team_id FROM teams ORDER BY team_id LIMIT 2")]
-    created = create(client, drawings, team_ids=[b, a])
-    assert created["team_ids"] == [a, b]
-    assert created["drawing_teams"] == {}
-    path = f"/api/submissions/{created['submission_id']}"
-    updated = client.patch(path, json={
-        "submission_date": created["submission_date"], "subject": "", "status": created["status"],
-        "team_ids": [b], "drawing_ids": drawings,
-    })
-    assert updated.status_code == 200
-    assert updated.json()["team_ids"] == [b] and updated.json()["drawing_teams"] == {}
-
-
 def test_assign_teams_to_imported_drawings(client, conn, drawings):
     a, b = [row["team_id"] for row in conn.execute("SELECT team_id FROM teams ORDER BY team_id LIMIT 2")]
     first, second, other = drawings
     sid = add_history(conn, PROJECT, 1, {first: "c", second: "7"})
     path = f"/api/submissions/{sid}"
-    for invalid in ({first: a, second: b, other: b}, {first: a, second: 99999}):
+    for invalid in ({first: a}, {first: a, second: b, other: b}, {first: a, second: 99999}):
         assert client.patch(path, json={"note": "", "team_ids": [a, b], "drawing_teams": invalid}).status_code == 422
     assert client.get(path).json()["team_ids"] == []
     owners = {str(first): b, str(second): a}

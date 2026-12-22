@@ -62,6 +62,8 @@ def _validate_teams(
     owners = data.drawing_teams
     if not set(owners.values()) <= set(ids) or not owners.keys() <= set(drawing_ids):
         raise HTTPException(422, "Assignments must use selected drawings and teams.")
+    if len(ids) > 1 and owners.keys() != set(drawing_ids):
+        raise HTTPException(422, "Choose a team for every selected drawing.")
     return sorted(ids)
 
 
@@ -314,7 +316,7 @@ def update_submission(
                 with conn.cursor() as cursor:
                     cursor.executemany(
                         "UPDATE submission_items SET assigned_team_id=%s WHERE submission_id=%s AND drawing_id=%s",
-                        [(data.drawing_teams.get(d) if len(ids) > 1 else None, submission_id, d) for d in drawing_ids],
+                        [(data.drawing_teams[d] if len(ids) > 1 else None, submission_id, d) for d in drawing_ids],
                     )
             conn.execute("UPDATE submissions SET note = %s WHERE submission_id = %s", (data.note, submission_id))
             return get_submission(conn, submission_id)

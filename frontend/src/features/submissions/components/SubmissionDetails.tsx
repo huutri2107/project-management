@@ -51,6 +51,11 @@ export function SubmissionDetails({ submission }: Props) {
                 <div>
                   <DrawingCode code={drawing.drawing_code} />
                   <small>{drawing.drawing_name}</small>
+                  {submission.team_ids.length > 1 && (
+                    <small className="assigned-teams">
+                      {submission.team_names[submission.drawing_teams[drawing.drawing_id]!] ?? 'No team'}
+                    </small>
+                  )}
                 </div>
                 <span className="index">
                   <span className="sr-only">index </span>

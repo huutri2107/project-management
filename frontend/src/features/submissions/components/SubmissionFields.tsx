@@ -5,7 +5,7 @@ import { createTeam } from '../api/submissions'
 import type { CodeMeaning } from '../../../shared/lib/codes'
 import { Dropdown } from '../../../shared/components/Dropdown'
 import { ErrorMessage } from '../../../shared/components/ErrorMessage'
-import type { Team } from '../api/submissions'
+import type { DrawingTeams } from './useDrawingTeams'
 import { usePopover } from '../../../shared/hooks/usePopover'
 import { Icon } from '../../../shared/components/Icon'
 import {
@@ -54,12 +54,7 @@ export interface Fields {
 }
 
 interface Props {
-  teams: {
-    data?: Team[]
-    error?: Error
-    loading: boolean
-    reload: () => void
-  }
+  teams: DrawingTeams['teams']
   projects: Project[]
   projectId: string
   fields: Fields
