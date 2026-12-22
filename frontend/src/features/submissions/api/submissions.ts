@@ -31,7 +31,6 @@ export interface Team {
 export interface SubmissionDetail extends Submission {
   note: string
   team_names: Record<number, string>
-  drawing_teams: Record<number, number>
   drawings: (Drawing & { revision_index: string })[]
 }
 
@@ -55,14 +54,13 @@ export interface NewSubmission {
   overtime: boolean
   overtime_hours: number | null
   team_ids: number[]
-  drawing_teams: Record<number, number>
   drawing_ids: number[]
   /** Trong số trên, các bản vẽ đã sửa: sang index kế tiếp */
   revised_ids: number[]
 }
 
 export type SubmissionUpdate = Omit<NewSubmission, 'format' | 'channel'>
-  | (Pick<NewSubmission, 'note'> & Partial<Pick<NewSubmission, 'team_ids' | 'drawing_teams'>>)
+  | (Pick<NewSubmission, 'note'> & Partial<Pick<NewSubmission, 'team_ids'>>)
 
 export type IndexMode = 'numeric' | 'alphabetic'
 

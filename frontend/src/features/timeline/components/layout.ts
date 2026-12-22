@@ -43,8 +43,10 @@ export function placeCards(
   firstDay: number,
   dayWidth: number,
   zoom: Zoom,
-): { cards: Placed[]; height: number; rowHeight: number } {
+): { cards: Placed[]; height: number; rowHeight: number; teamSpace: number } {
   const { cardHeight } = ZOOMS[zoom]
+  const teamSpace = submissions.some(s => s.team_name) ? 18 : 0
+  const step = cardHeight + teamSpace + CARD_GAP
   const ends: number[] = []
   const startDay = (submission: Submission) =>
     toDay(submission.submission_date) - submission.duration_days + 1
@@ -58,25 +60,27 @@ export function placeCards(
     // Reserve enough room for the whole subject label while preserving the bar's date-based width.
     const subject = submission.subject || `Submission #${submission.versand_nr}`
     const labelWidth = subject.length * (zoom === 'quarter' ? 4.8 : 6.2) + 42
-    const occupiedWidth = Math.max(width, labelWidth)
+    const teamWidth = submission.team_name ? Math.min(260, submission.team_name.length * 7 + 24) : 0
+    const occupiedWidth = Math.max(width, labelWidth, teamWidth)
     let lane = ends.findIndex((end) => end <= left)
     if (lane === -1) lane = ends.length
     ends[lane] = left + occupiedWidth + 2
-    return { submission, left, width, top: lane * (cardHeight + CARD_GAP) }
+    // Only the collision box grows. The visible bar still spans its actual dates.
+    return { submission, left, width: teamSpace ? occupiedWidth : width, top: teamSpace + lane * step }
   })
   // Reserve one spare lane for rearranging bars within the project.
-  const height = (ends.length + 1) * (cardHeight + CARD_GAP) - CARD_GAP
-  return { cards, height, rowHeight: Math.max(ROW_MIN_HEIGHT, height + 2 * ROW_PADDING) }
+  const height = (ends.length + 1) * step - CARD_GAP
+  return { cards, height, rowHeight: Math.max(ROW_MIN_HEIGHT, height + 2 * ROW_PADDING), teamSpace }
 }
 
-type Bounds = { min: number; max: number; zoom: Zoom }
+type Bounds = { min: number; max: number; laneHeight: number }
 
 function overlaps(a: Placed, b: Placed) {
   return a.left < b.left + b.width + 2 && b.left < a.left + a.width + 2
 }
 
-function freeTop(cards: Placed[], card: Placed, { min, max, zoom }: Bounds) {
-  const step = ZOOMS[zoom].cardHeight + CARD_GAP
+function freeTop(cards: Placed[], card: Placed, { min, max, laneHeight }: Bounds) {
+  const step = laneHeight + CARD_GAP
   const desired = card.top
   const neighbors = cards.filter((c) => overlaps(c, card)).sort((a, b) => a.top - b.top)
   let closest: number | undefined
@@ -117,7 +121,7 @@ function arrangeGroup(cards: Placed[], bounds: Bounds, movedId?: number): Placed
   const moved = cards.find((c) => c.submission.submission_id === movedId)
   const fixed: Placed[] = moved ? [moved] : []
   const displaced: Placed[] = []
-  const step = ZOOMS[bounds.zoom].cardHeight + 2
+  const step = bounds.laneHeight + 2
   for (const card of cards) {
     if (card === moved) continue
     const blocked = fixed.some((c) => overlaps(c, card) && Math.abs(c.top - card.top) < step - 0.001)
@@ -139,7 +143,7 @@ function arrangeGroup(cards: Placed[], bounds: Bounds, movedId?: number): Placed
 // Fragmented gaps can leave no full slot. Keep the anchor and pack the overlapping
 // date range in start-date order. The spare lane and row padding allow a 2px gap.
 function packAround(cards: Placed[], anchor: Placed, bounds: Bounds): Placed[] {
-  const step = ZOOMS[bounds.zoom].cardHeight + 2
+  const step = bounds.laneHeight + 2
   const slots: number[] = []
   for (let y = bounds.min; y <= anchor.top - step; y += step) slots.push(y)
   for (let y = bounds.max; y >= anchor.top + step; y -= step) slots.push(y)

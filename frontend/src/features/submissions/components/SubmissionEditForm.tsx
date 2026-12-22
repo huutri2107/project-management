@@ -9,7 +9,7 @@ import { Skeleton } from '../../../shared/components/Loading'
 import { plural } from '../../../shared/lib/text'
 import { DrawingPicker } from './DrawingPicker'
 import { SelectionSummary } from './SelectionSummary'
-import { useDrawingTeams } from './useDrawingTeams'
+import { useTeams } from './useTeams'
 import { isValidDate, SubmissionFields, SubmissionNote, type Fields } from './SubmissionFields'
 import { useNextIndex } from './useNextIndex'
 
@@ -57,8 +57,8 @@ export function SubmissionEditForm({
   )
   const detail = project.data?.project_id === projectId ? project.data : undefined
   const drawingIds = [...selected].sort((a, b) => a - b)
-  const assignments = useDrawingTeams(fields.team_ids, selected, submission.drawing_teams)
-  const teamsChanged = fields.team_ids !== submission.team_ids || assignments.changed
+  const teams = useTeams()
+  const teamsChanged = fields.team_ids !== submission.team_ids
   const metadataOnly = !otherEdits && (teamsChanged || note !== submission.note)
   const preview = useNextIndex(
     projectId,
@@ -86,7 +86,7 @@ export function SubmissionEditForm({
   const exhausted = detail?.drawings
     .filter((drawing) => revised.has(drawing.drawing_id) && preview.nextIndex.get(drawing.drawing_id) == null)
     .map((drawing) => drawing.drawing_code) ?? []
-  const canSave = !saving && !assignments.missing && (metadataOnly || (
+  const canSave = !saving && (metadataOnly || (
     Boolean(detail) &&
     drawingIds.length > 0 &&
     isValidDate(fields.submission_date) &&
@@ -124,8 +124,7 @@ export function SubmissionEditForm({
     onSavingChange(true)
     setError(undefined)
     try {
-      const teams = { team_ids: fields.team_ids, drawing_teams: assignments.data }
-      await onSave(metadataOnly ? (teamsChanged ? { note, ...teams } : { note }) : {
+      await onSave(metadataOnly ? (teamsChanged ? { note, team_ids: fields.team_ids } : { note }) : {
         submission_date: fields.submission_date,
         subject: fields.subject,
         note,
@@ -134,7 +133,7 @@ export function SubmissionEditForm({
         extra_charge_id: fields.extra_charge_id,
         overtime: fields.overtime,
         overtime_hours: fields.overtime_hours,
-        ...teams,
+        team_ids: fields.team_ids,
         index_mode: fields.index_mode,
         drawing_ids: drawingIds,
         revised_ids: drawingIds.filter((id) => revised.has(id)),
@@ -163,7 +162,7 @@ export function SubmissionEditForm({
       <div className="compose-column">
         <div className="compose-side">
           <SubmissionFields
-            teams={assignments.teams}
+            teams={teams}
             projects={projects.filter((project) => project.project_id === projectId)}
             projectId={projectId}
             fields={fields}
@@ -183,7 +182,6 @@ export function SubmissionEditForm({
           )}
           {detail && (
             <SelectionSummary
-              assignments={assignments}
               drawings={detail.drawings}
               selected={selected}
               revised={revised}
@@ -209,7 +207,6 @@ export function SubmissionEditForm({
         {!detail && !project.error && <Skeleton label="Loading drawings…" rows={12} />}
         {detail && (
           <DrawingPicker
-            assignments={assignments}
             key={`${detail.project_id}-${submission.submission_id}`}
             drawings={detail.drawings}
             selected={selected}
