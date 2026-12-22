@@ -9,6 +9,7 @@ interface Props {
 
 export function SubmissionDetails({ submission }: Props) {
   const { drawings, subject, status, additional_cost, extra_charge_id, overtime, overtime_hours, team_name } = submission
+  const hasTeams = submission.team_ids.length > 1
   return (
     <>
       <section className="submission-subject" aria-label="Subject">
@@ -34,8 +35,9 @@ export function SubmissionDetails({ submission }: Props) {
         )}
       </dl>
 
-      <div className="sent-heading">
+      <div className={hasTeams ? 'sent-heading has-teams' : 'sent-heading'}>
         <h3>{plural(drawings.length, 'drawing')}</h3>
+        {drawings.length > 0 && hasTeams && <span>Team</span>}
         {drawings.length > 0 && <span>Index</span>}
       </div>
       {drawings.length === 0 ? (
@@ -47,16 +49,16 @@ export function SubmissionDetails({ submission }: Props) {
               {drawing.section !== drawings[position - 1]?.section && drawing.section && (
                 <h4>{drawing.section}</h4>
               )}
-              <div className="sent-row">
+              <div className={hasTeams ? 'sent-row has-teams' : 'sent-row'}>
                 <div>
                   <DrawingCode code={drawing.drawing_code} />
                   <small>{drawing.drawing_name}</small>
-                  {submission.team_ids.length > 1 && (
-                    <small className="assigned-teams">
-                      {submission.team_names[submission.drawing_teams[drawing.drawing_id]!] ?? 'No team'}
-                    </small>
-                  )}
                 </div>
+                {hasTeams && (
+                  <span className="sent-team">
+                    {submission.team_names[submission.drawing_teams[drawing.drawing_id]!] ?? 'No team'}
+                  </span>
+                )}
                 <span className="index">
                   <span className="sr-only">index </span>
                   {drawing.revision_index}

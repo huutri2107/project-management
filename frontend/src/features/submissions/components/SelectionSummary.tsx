@@ -5,7 +5,6 @@ import { plural } from '../../../shared/lib/text'
 import { IndexChange } from './IndexChange'
 import type { NextIndexMap } from './useNextIndex'
 import type { DrawingTeams } from './useDrawingTeams'
-import { DrawingTeamSelect } from './DrawingTeamSelect'
 
 interface Props {
   assignments: DrawingTeams
@@ -23,8 +22,8 @@ export function SelectionSummary(props: Props) {
   if (selected.size === 0) return null
   const chosen = drawings.filter((drawing) => selected.has(drawing.drawing_id))
   const firstTime = chosen.filter((drawing) => drawing.current_index === null).length
-  const { multiple, missing } = props.assignments
-  const teamRows = chosen.map(d => d.drawing_id)
+  const { multiple, missing, options, data } = props.assignments
+  const teamName = (id: number) => options.find(team => team.team_id === id)?.team_name
 
   function remove(id: number) {
     const next = new Set(selected)
@@ -57,8 +56,12 @@ export function SelectionSummary(props: Props) {
           <li key={drawing.drawing_id} title={drawing.drawing_name ?? undefined}>
             <DrawingCode code={drawing.drawing_code} />
             {multiple && (
-              <DrawingTeamSelect drawing={drawing} assignments={props.assignments} order={teamRows}
-                disabled={disabled} />
+              <span
+                className={data[drawing.drawing_id] ? 'selection-team' : 'selection-team unassigned'}
+                title={teamName(data[drawing.drawing_id] ?? 0)}
+              >
+                {teamName(data[drawing.drawing_id] ?? 0) ?? ''}
+              </span>
             )}
             <span className="index-preview">
               <IndexChange

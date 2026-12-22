@@ -121,6 +121,31 @@ button.pdf-button.error {
   font-size: var(--text-xs);
 }
 
+.sent-heading.has-teams,
+.sent-row.has-teams {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(5rem, 9rem) 3rem;
+  gap: var(--space-3);
+}
+
+.sent-heading.has-teams > span:last-child,
+.sent-row.has-teams .index {
+  justify-self: end;
+}
+
+.sent-row.has-teams .index {
+  align-self: center;
+}
+
+.sent-team {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sent-list h4 {
   padding: var(--space-3) 0 var(--space-1);
   color: var(--color-text-muted);
@@ -446,33 +471,18 @@ button.pdf-button.error {
   color: var(--color-text);
 }
 
-.selection select {
+.selection .selection-team {
   width: min(43%, 10rem);
   min-width: 0;
-  padding-block: 0.25rem;
+  overflow: hidden;
+  color: var(--color-text);
   font-size: var(--text-xs);
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.selection select:invalid {
-  border-color: var(--color-border-strong);
+.selection .selection-team.unassigned {
   color: var(--color-text-muted);
-}
-
-.selection:has(.drawing-team) {
-  container-type: inline-size;
-}
-
-@container (max-width: 21rem) {
-  .selection li:has(select) {
-    flex-wrap: wrap;
-  }
-
-  .selection li select {
-    order: 1;
-    width: 100%;
-    margin-bottom: var(--space-2);
-  }
 }
 
 .selection li {
