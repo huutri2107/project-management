@@ -21,6 +21,7 @@ from app.projects import (
     SHEET_NAME,
 )
 from app.projects.template_sources import attach_sources, load_original
+from app.projects.planliste import submission_key
 from app.submissions import submission_not_found
 
 from .planliste_workbook import build_workbook
@@ -54,7 +55,7 @@ def export_submission_xlsx(conn: Connection, submission_id: int) -> tuple[str, b
         raise submission_not_found(submission_id)
     project_id, last_nr = submission["project_id"], submission["versand_nr"]
 
-    ext, payload = _excel(conn, project_id, last_nr, red_send_nr=last_nr)
+    ext, payload, _ = _excel(conn, project_id, last_nr)
     return f"{project_id}_Planliste_{last_nr:03d}.{ext}", payload
 
 
@@ -119,11 +120,11 @@ def export_monthly_planliste_xlsx(
     if last_nr is None:
         raise HTTPException(409, "There are no submissions in the selected month.")
 
-    ext, payload = _excel(conn, project_id, last_nr, set(new_codes))
+    ext, payload, _ = _excel(conn, project_id, last_nr, set(new_codes))
     return f"{project_id}_Planliste_{month_start:%Y-%m}.{ext}", payload
 
 
-def export_project_planliste_xlsx(conn: Connection, project_id: str) -> tuple[str, bytes]:
+def export_project_planliste_xlsx(conn: Connection, project_id: str, *, edit: bool = False) -> tuple[str, bytes]:
     """Xuất lại file Planliste theo đúng mẫu Excel đã nạp, với nội dung hiện tại của sheet.
 
     Giữ định dạng, công thức và macro của file mẫu; phần dòng tiêu đề nhóm và bản vẽ
@@ -135,8 +136,11 @@ def export_project_planliste_xlsx(conn: Connection, project_id: str) -> tuple[st
     if project is None:
         raise HTTPException(404, f"Project {project_id} was not found.")
 
-    ext, payload = _excel(conn, project_id)
-    return f"{project_id}_Planliste.{ext}", payload
+    ext, payload, latest_nr = _excel(conn, project_id, edit=edit)
+    suffix = f"_{latest_nr:03d}" if latest_nr is not None else ""
+    if edit:
+        suffix = "_Edit"
+    return f"{project_id}_Planliste{suffix}.{ext}", payload
 
 
 def _excel(
@@ -144,8 +148,8 @@ def _excel(
     project_id: str,
     last_nr: int | None = None,
     yellow_codes: set[str] | None = None,
-    red_send_nr: int | None = None,
-) -> tuple[str, bytes]:
+    edit: bool = False,
+) -> tuple[str, bytes, int | None]:
     template, sources = load_original(conn, project_id)
     sections = conn.execute(
         "SELECT section_id, name, sort_order FROM drawing_sections"
@@ -160,7 +164,7 @@ def _excel(
     attach_sources(sources, sections, drawings)
     params = {"project": project_id, "nr": last_nr}
     sends = conn.execute(
-        "SELECT versand_nr, submission_date, status, format, channel FROM submissions"
+        "SELECT submission_id, versand_nr, submission_date, status, format, channel FROM submissions"
         " WHERE project_id = %(project)s AND (%(nr)s::integer IS NULL OR versand_nr <= %(nr)s)"
         " ORDER BY versand_nr",
         params,
@@ -174,10 +178,20 @@ def _excel(
         " ORDER BY s.versand_nr, d.drawing_id",
         params,
     ).fetchall()
-    return build_workbook(
+    source = None
+    # Print Planliste and individual submissions highlight the last included send.
+    # Monthly and editing exports retain their own template formatting.
+    numbered_export = yellow_codes is None and not edit
+    red_send_nr = None
+    if numbered_export and sends:
+        last = sends[-1]
+        red_send_nr = last["versand_nr"]
+        source = submission_key(project_id, last["submission_id"], last["versand_nr"], last["submission_date"])
+    ext, payload = build_workbook(
         template, sections, drawings, sends, items, send_cells,
-        yellow_codes or set(), red_send_nr,
+        yellow_codes or set(), red_send_nr, edit=edit or numbered_export, source_key=source,
     )
+    return ext, payload, sends[-1]["versand_nr"] if sends else None
 
 
 def send_cells(

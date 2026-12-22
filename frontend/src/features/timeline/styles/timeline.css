@@ -29,6 +29,32 @@
   font-size: var(--text-2xl);
 }
 
+.tl-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.tl-lock:has(:checked) {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-hover);
+  border-color: var(--color-accent-line);
+}
+
+.tl-lock:hover {
+  border-color: var(--color-accent);
+}
+
 .tl-nav {
   display: flex;
   align-items: center;
@@ -578,7 +604,7 @@
   border-color: #9fb1c6;
 }
 
-.tl-card.is-past .tl-card-open {
+.tl-card.is-locked .tl-card-open {
   cursor: pointer;
   touch-action: auto;
 }

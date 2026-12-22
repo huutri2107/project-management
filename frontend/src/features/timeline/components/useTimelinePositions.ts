@@ -66,6 +66,10 @@ export function useTimelinePositions(projectId: string, cards: Placed[], height:
         )
       })
     }
+    persist(next)
+  }
+
+  function persist(next: Positions) {
     setPositions(next)
     try {
       if (Object.keys(next).length) localStorage.setItem(key, JSON.stringify(next))
@@ -75,5 +79,5 @@ export function useTimelinePositions(projectId: string, cards: Placed[], height:
     }
   }
 
-  return { track, placed, saveTop, bounds }
+  return { track, placed, saveTop, bounds, restorePositions: () => persist(positions) }
 }

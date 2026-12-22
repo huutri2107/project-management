@@ -1,7 +1,10 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { listProjects } from '../api/projects'
+import { latestSentByProject } from '../../submissions/latestSent'
+import { listSubmissions } from '../../submissions/api/submissions'
+import { useSubmissionLock } from '../../submissions/components/SubmissionLock'
 import { ErrorMessage } from '../../../shared/components/ErrorMessage'
 import { Skeleton } from '../../../shared/components/Loading'
 import { PageHeader } from '../../../shared/components/PageHeader'
@@ -9,7 +12,7 @@ import { useAsync } from '../../../shared/hooks/useAsync'
 import { Icon } from '../../../shared/components/Icon'
 import { SearchInput } from '../../../shared/components/SearchInput'
 import { useHotkey } from '../../../shared/hooks/useHotkey'
-import { formatDate, todayIso, weekdayName } from '../../../shared/lib/dates'
+import { formatDate, weekdayName } from '../../../shared/lib/dates'
 import { ProjectMetrics } from '../components/ProjectMetrics'
 import { ProjectCharts } from '../components/ProjectCharts'
 import { ProjectList } from '../components/ProjectList'
@@ -17,13 +20,18 @@ import { Welcome } from '../components/Welcome'
 
 /** Overview for all imported projects and their drawing and submission totals. */
 export function ProjectsPage() {
-  const { data, error, reload } = useAsync(listProjects)
+  const { today, isPast } = useSubmissionLock()
+  const { data: result, error, reload } = useAsync(async signal => {
+    const [projects, submissions] = await Promise.all([listProjects(signal), listSubmissions(signal)])
+    return { projects, submissions }
+  })
+  const data = result?.projects
+  const latestSent = useMemo(() => latestSentByProject(result?.submissions ?? [], isPast), [result, isPast])
   const [selectedId, setSelectedId] = useState<string>()
   const [query, setQuery] = useState('')
   const search = useRef<HTMLInputElement>(null)
   useHotkey('/', () => search.current?.focus(), { enabled: !!data?.length })
 
-  const today = todayIso()
   const keyword = query.trim().toLowerCase()
   const visible = data?.filter((project) =>
     [project.project_id, project.project_name, project.recipient].some(
@@ -56,7 +64,7 @@ export function ProjectsPage() {
       {data?.length === 0 && <Welcome />}
       {data && data.length > 0 && (
         <>
-          <ProjectMetrics projects={data} />
+          <ProjectMetrics projects={data} latestSent={latestSent} />
           <div className="dashboard-columns">
             <section className="project-browser" aria-label="Projects">
               <header>
@@ -72,6 +80,7 @@ export function ProjectsPage() {
               {selected ? (
                 <ProjectList
                   projects={visible}
+                  latestSent={latestSent}
                   selectedId={selected.project_id}
                   onSelect={setSelectedId}
                   onChanged={reload}

@@ -64,11 +64,12 @@ export function useSubmissionWorkspace() {
     reload()
   }
 
-  // Show the confirmed date immediately. Refresh the other submission numbers in the background.
-  function refreshSubmission(updated: Submission) {
+  // Apply all changed numbers together, then refresh project totals in the background.
+  function refreshSubmissions(...updated: Submission[]) {
+    const confirmed = new Map(updated.map(item => [item.submission_id, item]))
     updateData(([projects, submissions]) => [
       projects,
-      submissions.map((item) => item.submission_id === updated.submission_id ? updated : item),
+      submissions.map(item => confirmed.get(item.submission_id) ?? item),
     ])
     reload()
   }
@@ -109,7 +110,7 @@ export function useSubmissionWorkspace() {
     loaded: data !== undefined,
     error,
     reload,
-    refreshSubmission,
+    refreshSubmissions,
     projects,
     submissions,
     /** Các lần gửi khớp bộ lọc dự án */

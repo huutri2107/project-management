@@ -47,6 +47,21 @@ def _text(value: object) -> str:
     return "" if value is None else str(value).strip()
 
 
+def charge_key(value: object) -> str:
+    text = re.sub(r"^Mehrkostenstelle\s*:\s*", "", _text(value), flags=re.I)
+    return " ".join(text.casefold().split())
+
+
+def _work_hours(value: object, number: int) -> Decimal:
+    try:
+        hours = Decimal(_text(value).replace(",", "."))
+    except InvalidOperation:
+        raise HTTPException(422, f"Invalid hours on row {number} of the hours file.") from None
+    if not hours.is_finite() or hours < 0 or hours > MAX_BILL_ROWS * DAILY_LIMIT:
+        raise HTTPException(422, f"Invalid hours on row {number} of the hours file.")
+    return hours
+
+
 @dataclass(frozen=True)
 class HourEntry:
     user_name: str
@@ -60,7 +75,21 @@ class HourEntry:
         return re.sub(r"[._]+", " ", self.user_name).title()
 
 
-def _read_hours(content: bytes) -> tuple[str, list[HourEntry]]:
+@dataclass
+class HoursLog:
+    project: str
+    target: int
+    charge: str
+    groups: dict[int, list[HourEntry]]
+
+    def select(self, numbers: list[int] | None = None) -> list[HourEntry]:
+        selected = set(numbers) if numbers is not None else {self.target}
+        if not selected or not selected.issubset(self.groups):
+            raise HTTPException(422, "Choose submissions from the uploaded hours file.")
+        return [item for nr in sorted(selected) for item in self.groups[nr]]
+
+
+def read_log(content: bytes) -> HoursLog:
     workbook = load_workbook(BytesIO(content), read_only=True, data_only=True, keep_links=False)
     try:
         sheet = workbook["Project Detail"] if "Project Detail" in workbook else workbook.active
@@ -71,7 +100,10 @@ def _read_hours(content: bytes) -> tuple[str, list[HourEntry]]:
             raise HTTPException(422, "Missing hours columns: " + ", ".join(sorted(missing)))
         if any(header.count(key) > 1 for key in REQUIRED | {"description"}):
             raise HTTPException(422, "The hours file has duplicate column headers.")
-        entries = []
+        groups: dict[int, list[HourEntry]] = {}
+        scoped = {"log_target", "log_submission", "log_nt"}.issubset(header)
+        count = target = 0
+        charge = ""
         project = ""
         for number, values in enumerate(rows, 2):
             if not any(_text(value) for value in values):
@@ -84,26 +116,28 @@ def _read_hours(content: bytes) -> tuple[str, list[HourEntry]]:
             if project and code != project:
                 raise HTTPException(422, "Please upload hours for a single project and NT number.")
             project = code
-            try:
-                hours = Decimal(_text(record["hour"]).replace(",", "."))
-            except InvalidOperation:
-                raise HTTPException(422, f"Invalid hours on row {number} of the hours file.") from None
-            if not hours.is_finite() or hours < 0 or hours > MAX_BILL_ROWS * DAILY_LIMIT:
-                raise HTTPException(422, f"Invalid hours on row {number} of the hours file.")
-            if len(entries) >= MAX_BILL_ROWS:
+            nr = 0
+            if scoped:
+                nr = int(record["log_submission"])
+                key = (int(record["log_target"]), _text(record["log_nt"]))
+                if count and key != (target, charge):
+                    raise HTTPException(422, "Inconsistent NT or submission in the hours file.")
+                target, charge = key
+            if count >= MAX_BILL_ROWS:
                 raise HTTPException(422, "The hours file exceeds the Excel .xls row limit.")
-            entries.append(
+            count += 1
+            groups.setdefault(nr, []).append(
                 HourEntry(
                     user_name=name.casefold(),
                     day=_work_date(record["date"], number),
                     task=_text(record["task"]),
                     description=_text(record.get("description")),
-                    hours=hours,
+                    hours=_work_hours(record["hour"], number),
                 )
             )
-        if not entries:
+        if target not in groups:
             raise HTTPException(422, "The hours file contains no time entries.")
-        return project, entries
+        return HoursLog(project, target, charge, groups)
     finally:
         workbook.close()
 
@@ -113,9 +147,9 @@ def hours_file(submission_id: int, extension: str) -> Path:
 
 
 @lru_cache(maxsize=256)
-def collected_hours(path: Path, modified_ns: int, size: int) -> Decimal:
+def collected_hours(path: Path, modified_ns: int, size: int, extra_charge: str | None = None) -> Decimal:
     """Cache only the sum. A replacement workbook changes the cache key."""
-    _, entries = _read_hours(path.read_bytes())
+    entries = load_bill_log(path, extra_charge).select()
     return sum((entry.hours for entry in entries), Decimal(0))
 
 
@@ -218,8 +252,23 @@ def _safe_stem(value: str) -> str:
     return stem
 
 
+def load_bill_log(source: Path, extra_charge: str | None) -> HoursLog:
+    try:
+        log = read_log(source.read_bytes())
+    except FileNotFoundError:
+        raise HTTPException(409, "The hours file is missing. Please upload it again.") from None
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(422, "Could not read the hours sheet.") from exc
+    if log.charge and log.charge != charge_key(extra_charge):
+        raise HTTPException(409, "ID Extra charges changed. Import the hours file again.")
+    return log
+
+
 def export_bills(
-    source: Path, extra_charge: str | None, output_format: str, submission_date: date
+    source: Path, extra_charge: str | None, output_format: str, submission_date: date,
+    numbers: list[int] | None = None,
 ) -> tuple[str, bytes]:
     charge = re.sub(r"^Mehrkostenstelle\s*:\s*", "", (extra_charge or "").strip(), flags=re.I)
     name = _safe_stem(charge)
@@ -227,16 +276,8 @@ def export_bills(
         raise HTTPException(422, "ID Extra charges is required to export bills.")
 
     bill_date = datetime.now(VIETNAM_TZ).strftime("%d.%m.%Y")
-    try:
-        content = source.read_bytes()
-    except FileNotFoundError:
-        raise HTTPException(409, "The hours file is missing. Please upload it again.") from None
-    try:
-        project, entries = _read_hours(content)
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(422, "Could not read the Project Detail hours sheet.") from exc
+    log = load_bill_log(source, extra_charge)
+    project, entries = log.project, log.select(numbers)
 
     adjusted = _allocate_hours(_assign_drawings(entries), submission_date)
     job = {

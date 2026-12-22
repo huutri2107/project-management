@@ -22,6 +22,7 @@ import {
   type ProjectSection,
 } from '../../projects'
 import { updateSubmissionItem, type Submission, type SubmissionItem } from '../../submissions'
+import { useSubmissionLock } from '../../submissions/components/SubmissionLock'
 import { DrawingCode } from '../../../shared/components/DrawingCode'
 import { ErrorMessage } from '../../../shared/components/ErrorMessage'
 import { Icon } from '../../../shared/components/Icon'
@@ -289,6 +290,7 @@ export function SheetTable({
   onChanged,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
+  const { isLocked } = useSubmissionLock()
   const [editing, setEditing] = useState<{ id: number; draft: Draft }>()
   const [inserting, setInserting] = useState<Inserting>()
   const [indexEdit, setIndexEdit] = useState<{
@@ -832,7 +834,9 @@ export function SheetTable({
                           key={submission.submission_id}
                           className={columnClass(submission, latest)}
                         >
-                          {activeIndex ? (
+                          {value !== undefined && isLocked(submission) ? (
+                            <strong title="Locked. Uncheck “Lock old submissions” on Timeline to edit.">{value}</strong>
+                          ) : activeIndex ? (
                             <form className="sheet-index-form" onSubmit={saveIndexEdit}>
                               <input
                                 autoFocus

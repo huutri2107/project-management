@@ -99,7 +99,7 @@ export function useTimelineDrag(options: Options) {
       // A vertical start near an edge still grabs the bar instead of resizing it.
       if (Math.abs(dy) > Math.abs(dx)) current.mode = 'move'
     }
-    // On a past bar, distinguish a drag from a click without moving it or opening the editor.
+    // A drag on a locked bar should neither move it nor open its details.
     if (options.locked) return
     if (current.mode === 'move') {
       current.dx = dx

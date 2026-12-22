@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
-import { downloadProjectPlanliste, getProject, restorePlanliste } from '../../projects'
-import { listProjectItems, listProjectSubmissions } from '../../submissions'
+import { getProject, restorePlanliste, UpdatePlanliste } from '../../projects'
+import { downloadSubmissionXlsx, listProjectItems, listProjectSubmissions } from '../../submissions'
+import { useSubmissionLock } from '../../submissions/components/SubmissionLock'
+import { latestSentByProject } from '../../submissions/latestSent'
 import { ErrorMessage } from '../../../shared/components/ErrorMessage'
 import { Icon } from '../../../shared/components/Icon'
 import { Skeleton } from '../../../shared/components/Loading'
@@ -31,6 +33,8 @@ export function SheetPage() {
     [projectId],
   )
   const [project, submissions, items] = data ?? []
+  const { isPast } = useSubmissionLock()
+  const latestSent = latestSentByProject(submissions ?? [], isPast).get(projectId)
   const missingOriginal = project?.project_id === projectId && !project.has_original_planliste
 
   async function restore(file: File) {
@@ -49,11 +53,18 @@ export function SheetPage() {
   }
 
   async function printPlanliste() {
-    if (printing) return
+    if (printing || missingOriginal || !latestSent) return
     setPrinting(true)
     setPrintError(undefined)
     try {
-      await downloadProjectPlanliste(projectId)
+      // A different tab may have renumbered or rescheduled a submission since this sheet opened.
+      const current = await listProjectSubmissions(projectId)
+      const target = latestSentByProject(current, isPast).get(projectId)
+      if (!target) {
+        reload()
+        throw new Error('No submissions have been sent for this project yet.')
+      }
+      await downloadSubmissionXlsx(target)
     } catch (caught) {
       setPrintError(
         caught instanceof Error ? caught : new Error('Could not download the Planliste Excel file.'),
@@ -82,10 +93,12 @@ export function SheetPage() {
         }
         actions={
           <>
+            {project && !missingOriginal && <UpdatePlanliste projectId={projectId} latest={project.last_submission?.versand_nr} onChanged={reload} />}
             <button
               type="button"
               className="primary"
-              disabled={!project || missingOriginal || printing}
+              disabled={!latestSent || missingOriginal || printing}
+              title={latestSent ? `Export through submission #${latestSent.versand_nr}` : 'No submissions sent yet'}
               onClick={() => void printPlanliste()}
             >
               {printing ? <span className="spinner" /> : <Icon name="download" />}

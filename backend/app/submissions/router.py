@@ -2,10 +2,13 @@
 
 from datetime import date
 from typing import Annotated, Any
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Path, Query
 
+from app.core.accounts import SignedIn
 from app.core.db import DbConnection, DbId
+from app.submissions.undo import TimelineAction, undo
 from app.projects import drawings_with_current_index, require_project
 from app.submissions import service
 from app.submissions.revision import IndexMode
@@ -15,15 +18,22 @@ from app.submissions.schemas import (
     SubmissionCreate,
     SubmissionDateUpdate,
     SubmissionDetail,
+    SubmissionDone,
     SubmissionDurationUpdate,
     SubmissionItem,
     SubmissionItemUpdate,
+    SubmissionNoteUpdate,
     SubmissionUpdate,
     Team,
     TeamCreate,
 )
 
 router = APIRouter(tags=["submissions"])
+
+
+@router.post("/timeline/undo/{token}", status_code=204)
+def undo_timeline_action(token: UUID, user: SignedIn, conn: DbConnection) -> None:
+    undo(conn, user.session_id, token)
 
 
 @router.get("/teams", response_model=list[Team])
@@ -60,36 +70,45 @@ def update_submission_duration(
     submission_id: Annotated[DbId, Path()],
     data: SubmissionDurationUpdate,
     conn: DbConnection,
+    action: TimelineAction,
 ) -> dict[str, Any]:
-    return service.update_submission_duration(
+    return action(conn, lambda: service.update_submission_duration(
         conn, submission_id, data.duration_days, data.anchor
-    )
+    ), sid=submission_id)
+
+
+@router.post("/submissions/{submission_id}/done", response_model=list[Submission])
+def mark_submission_done(
+    submission_id: Annotated[DbId, Path()], data: SubmissionDone, conn: DbConnection, action: TimelineAction
+) -> list[dict[str, Any]]:
+    return action(conn, lambda: service.mark_submission_done(conn, submission_id, data), sid=submission_id)
 
 
 @router.patch("/submissions/{submission_id}/date", response_model=Submission)
 def update_submission_date(
-    submission_id: Annotated[DbId, Path()], data: SubmissionDateUpdate, conn: DbConnection
+    submission_id: Annotated[DbId, Path()], data: SubmissionDateUpdate, conn: DbConnection, action: TimelineAction
 ) -> dict[str, Any]:
-    return service.update_submission_date(conn, submission_id, data.submission_date)
+    return action(conn, lambda: service.update_submission_date(conn, submission_id, data.submission_date), sid=submission_id)
 
 
 @router.patch("/submissions/{submission_id}", response_model=SubmissionDetail)
 def update_submission(
-    submission_id: Annotated[DbId, Path()], data: SubmissionUpdate, conn: DbConnection
+    submission_id: Annotated[DbId, Path()], data: SubmissionUpdate | SubmissionNoteUpdate,
+    conn: DbConnection, action: TimelineAction
 ) -> dict[str, Any]:
-    return service.update_submission(conn, submission_id, data)
+    return action(conn, lambda: service.update_submission(conn, submission_id, data), sid=submission_id)
 
 
 @router.delete("/submissions/{submission_id}", status_code=204)
-def delete_submission(submission_id: Annotated[DbId, Path()], conn: DbConnection) -> None:
-    service.delete_submission(conn, submission_id)
+def delete_submission(submission_id: Annotated[DbId, Path()], conn: DbConnection, action: TimelineAction) -> None:
+    action(conn, lambda: service.delete_submission(conn, submission_id), sid=submission_id)
 
 
 @router.post("/submissions/{submission_id}/duplicate", response_model=SubmissionDetail, status_code=201)
 def duplicate_submission(
-    submission_id: Annotated[DbId, Path()], conn: DbConnection
+    submission_id: Annotated[DbId, Path()], conn: DbConnection, action: TimelineAction
 ) -> dict[str, Any]:
-    return service.duplicate_submission(conn, submission_id)
+    return action(conn, lambda: service.duplicate_submission(conn, submission_id), sid=submission_id, creating=True)
 
 
 @router.patch(
@@ -125,8 +144,8 @@ def list_project_items(project_id: str, conn: DbConnection) -> list[dict[str, An
 
 
 @router.post("/projects/{project_id}/submissions", response_model=SubmissionDetail, status_code=201)
-def create_submission(project_id: str, data: SubmissionCreate, conn: DbConnection) -> dict[str, Any]:
-    return service.create_submission(conn, project_id, data)
+def create_submission(project_id: str, data: SubmissionCreate, conn: DbConnection, action: TimelineAction) -> dict[str, Any]:
+    return action(conn, lambda: service.create_submission(conn, project_id, data), project=project_id, creating=True)
 
 
 @router.get("/projects/{project_id}/drawings/next-index", response_model=NextIndexPreview)

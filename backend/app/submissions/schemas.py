@@ -59,6 +59,7 @@ class SubmissionDrawing(Drawing):
 
 
 class SubmissionDetail(Submission):
+    note: str
     drawings: list[SubmissionDrawing]
 
 
@@ -90,6 +91,7 @@ class SubmissionCreate(BaseModel):
     # File Excel chỉ lưu năm 2 chữ số, nên chỉ nhận 2000-2099
     submission_date: Annotated[date, Field(ge=date(2000, 1, 1), le=date(2099, 12, 31))]
     subject: Annotated[str, Field(max_length=200)] = ""
+    note: str = ""
     status: Status
     format: Format
     channel: Channel
@@ -127,11 +129,18 @@ class SubmissionCreate(BaseModel):
         return self
 
 
+class SubmissionNoteUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: str
+
+
 class SubmissionUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     submission_date: Annotated[date, Field(ge=date(2000, 1, 1), le=date(2099, 12, 31))]
     subject: Annotated[str, Field(max_length=200)] = ""
+    note: str | None = None
     status: Status
     additional_cost: bool = False
     extra_charge_id: Annotated[str, Field(min_length=1, max_length=100)] | None = None
@@ -171,6 +180,14 @@ class SubmissionDurationUpdate(BaseModel):
 
     duration_days: Annotated[int, Field(ge=1, le=365)]
     anchor: Literal["start", "end"] = "start"
+
+
+class SubmissionDone(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    utc_offset_minutes: Annotated[int, Field(ge=-720, le=840)]
+    expected_ids: Annotated[list[DbId], Field(min_length=1)]
+    done_ids: list[DbId]
 
 
 class SubmissionDateUpdate(BaseModel):

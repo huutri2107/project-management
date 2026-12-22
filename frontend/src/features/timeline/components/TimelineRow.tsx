@@ -24,8 +24,8 @@ interface Props {
   onTip: (tip: Tip | undefined) => void
   onOpen: (id: number) => void
   onResizeDuration: (id: number, durationDays: number, anchor: DurationAnchor) => Promise<void>
-  onMoveDate: (id: number, submissionDate: string) => Promise<void>
-  today: string
+  onMoveDate: (id: number, submissionDate: string, restorePositions: () => void) => Promise<void>
+  remember: (undo: () => void, submission?: Submission) => void
   onMenu: OpenTimelineMenu
 }
 
@@ -37,7 +37,7 @@ export const TimelineRow = memo(function TimelineRow(props: Props) {
     [submissions, first, dayWidth, zoom],
   )
   // Xếp tầng trước khi ẩn để giữ nguyên vị trí các thanh và chiều cao từng hàng.
-  const { track, placed, saveTop, bounds } = useTimelinePositions(project.project_id, cards, height, zoom)
+  const { track, placed, saveTop, bounds, restorePositions } = useTimelinePositions(project.project_id, cards, height, zoom)
   const visibleCards = useMemo(
     () => placed.filter(({ submission }) => !props.hiddenIds.has(submission.submission_id)),
     [placed, props.hiddenIds],
@@ -86,14 +86,16 @@ export const TimelineRow = memo(function TimelineRow(props: Props) {
               height={cardHeight}
               bounds={bounds}
               labelWidth={labelWidths[index]}
-              onMoveTop={saveTop}
+              onMoveTop={(id, top, movedDate) => {
+                if (!movedDate) props.remember(restorePositions, card.submission)
+                saveTop(id, top)
+              }}
               selected={card.submission.submission_id === props.selectedId}
               highlight={card.submission.submission_id === props.highlightId}
               dayWidth={dayWidth}
               onOpen={props.onOpen}
               onResizeDuration={props.onResizeDuration}
-              onMoveDate={props.onMoveDate}
-              today={props.today}
+              onMoveDate={(id, date) => props.onMoveDate(id, date, restorePositions)}
               onMenu={props.onMenu}
               onTip={onTip}
             />

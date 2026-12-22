@@ -219,6 +219,30 @@ button.pdf-button.error {
   scrollbar-width: thin;
 }
 
+.submission-note {
+  flex: none;
+  margin-top: auto;
+}
+
+.submission-note textarea {
+  height: clamp(6rem, 18vh, 13rem);
+  min-height: 5rem;
+  padding-block: var(--space-2);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.submission-note-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.compose-side .selection ul {
+  max-height: 28vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
 .compose-main {
   display: flex;
   flex-direction: column;
@@ -888,6 +912,57 @@ button.row-open {
   right: 0;
   width: max-content;
   min-width: 100%;
+}
+
+.hours-source,
+.hours-source form,
+.hours-source section {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.hours-source input[type="url"] {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-2);
+}
+
+.hours-source p:not([role="alert"]) {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.hours-source section {
+  margin-top: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+  justify-items: start;
+}
+
+.bill-selection {
+  display: grid;
+  gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.bill-selection select {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-2);
+}
+
+.bill-selection-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  padding-block: var(--space-2);
+}
+
+.bill-selection-row span {
+  margin-left: auto;
 }
 
 .collecting-hours-error {

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useWorkspaceKey } from '../../../shared/hooks/useWorkspaceKey'
+import { useSubmissionLock } from '../../submissions/components/SubmissionLock'
 
 import type { Submission } from '../../submissions'
 
@@ -13,17 +14,20 @@ function readHidden(key: string): Set<number> {
   return new Set()
 }
 
-export function useTimelineVisibility(submissions: Submission[], today: string) {
+export function useTimelineVisibility(
+  submissions: Submission[],
+  remember: (undo: () => void) => void,
+  onDone: (submission: Submission) => Promise<void>,
+) {
+  const { today, isPast } = useSubmissionLock()
   const key = useWorkspaceKey('timeline.hiddenSubmissions')
   const [saved, setSaved] = useState(() => readHidden(key))
   // Use the entire workspace, including projects outside the current filters.
   const hideable = useMemo(
-    () => new Set(submissions.filter((s) => s.submission_date <= today).map((s) => s.submission_id)),
-    [submissions, today],
+    () => new Set(submissions.filter(isPast).map((s) => s.submission_id)),
+    [submissions, isPast],
   )
   const hidden = useMemo(() => new Set([...saved].filter((id) => hideable.has(id))), [hideable, saved])
-
-  const isPast = (submission: Submission) => submission.submission_date < today
 
   function save(ids: Set<number>) {
     setSaved(ids)
@@ -35,19 +39,28 @@ export function useTimelineVisibility(submissions: Submission[], today: string) 
     }
   }
 
+  function change(ids: Set<number>) {
+    if (ids.size === hidden.size && [...ids].every(id => hidden.has(id))) return
+    remember(() => save(hidden))
+    save(ids)
+  }
+
+  const canMarkDone = (submission: Submission) => submission.submission_date === today && !isPast(submission)
+
   return {
     hidden,
-    isPast,
-    canHide: (id: number) => hideable.has(id),
-    hide: (id: number) => save(new Set(hidden).add(id)),
-    hideAll: () => {
-      const next = new Set(hidden)
-      for (const submission of submissions) {
-        if (isPast(submission)) next.add(submission.submission_id)
-      }
-      save(next)
+    canMarkDone,
+    markDone: (submission: Submission) => {
+      if (!canMarkDone(submission)) return
+      if (saved.has(submission.submission_id)) save(hidden)
+      void onDone(submission)
     },
-    unhide: () => save(new Set()),
+    canHide: (id: number) => hideable.has(id),
+    hide: (id: number) => {
+      if (hideable.has(id)) change(new Set(hidden).add(id))
+    },
+    hideAll: () => change(new Set(hideable)),
+    unhide: () => change(new Set()),
   }
 }
 

@@ -26,6 +26,12 @@ export function SubmissionDetails({ submission }: Props) {
         <dd>{overtime ? `Yes · ${overtime_hours ? `${overtime_hours} h` : '--'}` : 'No'}</dd>
         <dt>Assigned team</dt>
         <dd>{team_name || 'No team'}</dd>
+        {submission.note?.trim() && (
+          <>
+            <dt>Note</dt>
+            <dd className="submission-note-text">{submission.note}</dd>
+          </>
+        )}
       </dl>
 
       <div className="sent-heading">

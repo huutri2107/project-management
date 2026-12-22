@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { SubmissionActionContext } from './SubmissionAction'
+import { useSubmissionLock } from './SubmissionLock'
 
 import {
   deleteSubmission,
@@ -29,21 +31,26 @@ interface Props {
   onClose: () => void
 }
 
-/** Chi tiáº¿t submission; cÃ³ thá»ƒ chá»‰nh sá»­a hoáº·c xÃ³a má»i láº§n gá»­i. */
+/** Chi tiết submission, bao gồm chế độ chỉ xem cho lần gửi đã khóa. */
 export function SubmissionDrawer({ projects, id, justCreated, onDeleted, onClose }: Props) {
+  const perform = useContext(SubmissionActionContext)
   const { data, error, reload } = useAsync((signal) => getSubmission(id, signal), [id])
+  const { isLocked } = useSubmissionLock()
+  const locked = data && isLocked(data)
   const [deleting, setDeleting] = useState(false)
   const [editing, setEditing] = useState(false)
   const [editSaving, setEditSaving] = useState(false)
   const [editCanSave, setEditCanSave] = useState(false)
 
   async function removeSubmission() {
-    await deleteSubmission(id)
+    if (locked) return
+    await perform(headers => deleteSubmission(id, headers))
     onDeleted(true)
   }
 
   async function saveChanges(changes: SubmissionUpdate) {
-    await updateSubmission(id, changes)
+    if (locked) return
+    await perform(headers => updateSubmission(id, changes, headers))
     setEditing(false)
     reload()
     onDeleted(false)
@@ -51,9 +58,14 @@ export function SubmissionDrawer({ projects, id, justCreated, onDeleted, onClose
 
   const footer =
     data &&
-    (editing ? undefined : deleting ? (
+    (locked ? (
+      <div className="actions muted" role="status">
+        <Icon name="lock" />
+        Locked. Uncheck “Lock old submissions” on Timeline to edit.
+      </div>
+    ) : editing ? undefined : deleting ? (
         <ConfirmDelete
-          question={`Delete submission #${data.versand_nr} (${plural(data.drawings.length, 'drawing')})? Later submissions will be renumbered. This cannot be undone.`}
+          question={`Delete submission #${data.versand_nr} (${plural(data.drawings.length, 'drawing')})? Later submissions will be renumbered.`}
           action="Delete submission"
           onConfirm={removeSubmission}
           onCancel={() => setDeleting(false)}
@@ -97,7 +109,7 @@ export function SubmissionDrawer({ projects, id, justCreated, onDeleted, onClose
             type="submit"
             form="submission-edit-form"
             className="primary"
-            disabled={!editCanSave || editSaving}
+            disabled={locked || !editCanSave || editSaving}
           >
             {editSaving ? 'Saving…' : 'Save changes'}
           </button>
@@ -105,6 +117,7 @@ export function SubmissionDrawer({ projects, id, justCreated, onDeleted, onClose
       ) : footer}
     >
       {error && <ErrorMessage error={error} onRetry={reload} />}
+      {editing && locked && <p role="status">This submission is now locked. Unlock it on Timeline to save changes.</p>}
       {!data && !error && <Skeleton label="Loading submission…" />}
       {data && (
         <>

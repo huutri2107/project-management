@@ -1,6 +1,7 @@
 import type { ReactNode, RefObject } from 'react'
 
 import { Icon } from '../../../shared/components/Icon'
+import { useSubmissionLock } from '../../submissions/components/SubmissionLock'
 import { ZOOMS, type Zoom } from './layout'
 import type { TimelineHandle } from './useTimelineScroll'
 
@@ -15,9 +16,14 @@ interface Props {
 
 export function TimelineToolbar(props: Props) {
   const { zoom, onZoom, timeline, today, filter } = props
+  const lock = useSubmissionLock()
   return (
     <header className="tl-toolbar">
       <h1>Timeline</h1>
+      <label className="tl-lock" title="Prevent changes to submissions dated before today">
+        <input type="checkbox" checked={lock.enabled} onChange={event => lock.setEnabled(event.target.checked)} />
+        Lock old submissions
+      </label>
       <div className="segmented" role="group" aria-label="View">
         {(Object.keys(ZOOMS) as Zoom[]).map((value) => (
           <button type="button" key={value} aria-pressed={zoom === value} onClick={() => onZoom(value)}>

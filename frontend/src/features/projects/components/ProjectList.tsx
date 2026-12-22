@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 
-import type { Project } from '../api/projects'
+import type { Project, SubmissionRef } from '../api/projects'
 import { formatDate } from '../../../shared/lib/dates'
 import { Icon } from '../../../shared/components/Icon'
 import { ProjectSiteIcon } from '../../../shared/components/ProjectSiteIcon'
@@ -10,18 +10,19 @@ import { EstimatedPlanliste } from './EstimatedPlanliste'
 
 interface Props {
   projects: Project[]
+  latestSent: ReadonlyMap<string, SubmissionRef>
   selectedId?: string
   onSelect: (id: string) => void
   onChanged: () => void
 }
 
-export function ProjectList({ projects, selectedId, onSelect, onChanged }: Props) {
+export function ProjectList({ projects, latestSent, selectedId, onSelect, onChanged }: Props) {
   const [deleting, setDeleting] = useState<Project>()
 
   return (
     <ul className="project-list">
       {projects.map((project) => {
-        const last = project.last_submission
+        const last = latestSent.get(project.project_id)
         const name = project.project_name !== project.project_id ? project.project_name : null
         return (
           <li
@@ -54,7 +55,7 @@ export function ProjectList({ projects, selectedId, onSelect, onChanged }: Props
               </div>
               <div>
                 <dt><Icon name="send" /> Submissions</dt>
-                <dd>{project.submission_count}</dd>
+                <dd>{last?.versand_nr ?? 0}</dd>
               </div>
               <div className="project-last">
                 <dt><Icon name="calendar" /> Latest submission</dt>

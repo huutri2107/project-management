@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
+import { SubmissionActionContext } from './SubmissionAction'
 
 import { ApiError } from '../../../shared/api/client'
 import { getProject, type ProjectDetail } from '../../projects'
@@ -15,6 +16,7 @@ interface Options {
  * không rõ kết quả thì hỏi lại máy chủ trước khi gửi lần nữa.
  */
 export function useSaveSubmission({ onCreated, onUncertain }: Options) {
+  const perform = useContext(SubmissionActionContext)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<Error>()
   const inFlight = useRef(false)
@@ -39,7 +41,7 @@ export function useSaveSubmission({ onCreated, onUncertain }: Options) {
           )
         }
       }
-      onCreated(await createSubmission(project_id, data))
+      onCreated(await perform(headers => createSubmission(project_id, data, headers)))
     } catch (caught) {
       let failure = caught as Error
       // Mất kết nối hoặc lỗi máy chủ (trừ 503: chưa vào được database): có thể đã lưu rồi

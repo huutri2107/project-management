@@ -1,4 +1,4 @@
-import { getTotalHours, type Project } from '../api/projects'
+import { getTotalHours, type Project, type SubmissionRef } from '../api/projects'
 import { useAsync } from '../../../shared/hooks/useAsync'
 import { Icon } from '../../../shared/components/Icon'
 
@@ -87,8 +87,14 @@ function Timepiece({ overtime }: { overtime: boolean }) {
   )
 }
 
-export function ProjectMetrics({ projects }: { projects: Project[] }) {
+interface Props {
+  projects: Project[]
+  latestSent: ReadonlyMap<string, SubmissionRef>
+}
+
+export function ProjectMetrics({ projects, latestSent }: Props) {
   const { data: hours, error, reload } = useAsync(getTotalHours, [projects])
+  const submissions = projects.reduce((sum, project) => sum + (latestSent.get(project.project_id)?.versand_nr ?? 0), 0)
   const missingNT = hours && [
     hours.pending_nt && `${hours.pending_nt} pending`,
     hours.unreadable_nt && `${hours.unreadable_nt} unreadable`,
@@ -96,7 +102,7 @@ export function ProjectMetrics({ projects }: { projects: Project[] }) {
   const metrics = [
     { label: 'Projects', count: projects.length, icon: 'folder', art: <Buildings /> },
     { label: 'Drawings', count: projects.reduce((n, p) => n + p.drawing_count, 0), icon: 'layers', art: <Plans /> },
-    { label: 'Submissions', count: projects.reduce((n, p) => n + p.submission_count, 0), icon: 'send', art: <Flight /> },
+    { label: 'Submissions', count: submissions, icon: 'send', art: <Flight /> },
     { label: 'NT', detail: 'Extra charges', count: hours?.nt_hours, icon: 'clock', art: <Timepiece overtime={false} />,
       warning: missingNT && `Incomplete NT hours: ${missingNT}` },
     { label: 'OT', detail: 'Overtime', count: hours?.ot_hours, icon: 'timer', art: <Timepiece overtime />,

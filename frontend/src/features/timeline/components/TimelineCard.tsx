@@ -5,6 +5,7 @@ import {
   type SyntheticEvent,
 } from 'react'
 import { useTimelineDrag } from './useTimelineDrag'
+import { useSubmissionLock } from '../../submissions/components/SubmissionLock'
 import type { OpenTimelineMenu } from './TimelineMenu'
 
 import type { Submission } from '../../submissions'
@@ -20,7 +21,7 @@ interface Props {
   top: number
   height: number
   bounds: { min: number; max: number }
-  onMoveTop: (id: number, top: number) => void
+  onMoveTop: (id: number, top: number, movedDate: boolean) => void
   labelWidth?: number
   dayWidth: number
   selected: boolean
@@ -29,7 +30,6 @@ interface Props {
   onOpen: (id: number) => void
   onResizeDuration: (id: number, durationDays: number, anchor: DurationAnchor) => Promise<void>
   onMoveDate: (id: number, submissionDate: string) => Promise<void>
-  today: string
   onMenu: OpenTimelineMenu
   onTip: (tip: Tip | undefined) => void
 }
@@ -43,7 +43,9 @@ export function TimelineCard(props: Props) {
   const [pending, setPending] = useState<{ date: string; duration: number; offset?: number }>()
   const [saving, setSaving] = useState(false)
   const displayedDate = pending?.date ?? submission.submission_date
-  const isPast = displayedDate < props.today
+  const lock = useSubmissionLock()
+  const isPast = lock.isPast({ submission_id, submission_date: displayedDate })
+  const locked = lock.enabled && isPast
   const duration = pending?.duration ?? submission.duration_days
   // Hold the drop position relative to the project, even if the new date changes the lane count.
   const top = pending?.offset === undefined
@@ -61,7 +63,7 @@ export function TimelineCard(props: Props) {
   useLayoutEffect(() => {
     if (pending?.date !== submission.submission_date || pending.duration !== submission.duration_days) return
     // Resolve collisions against the destination date, before painting the refreshed row.
-    if (pending.offset !== undefined) props.onMoveTop(submission_id, top)
+    if (pending.offset !== undefined) props.onMoveTop(submission_id, top, true)
     setPending(undefined)
   }, [pending, submission.submission_date, submission.duration_days, props.onMoveTop, submission_id, top])
 
@@ -75,7 +77,7 @@ export function TimelineCard(props: Props) {
   const hideTip = () => onTip(undefined)
 
   async function saveDuration(days: number, anchor: DurationAnchor) {
-    if (days === duration || saving) return
+    if (locked || days === duration || saving) return
     const date = anchor === 'start' ? fromDay(toDay(displayedDate) + days - duration) : displayedDate
     setPending({ date, duration: days, offset: pending?.offset })
     setSaving(true)
@@ -100,7 +102,7 @@ export function TimelineCard(props: Props) {
   const { card, bind, drag: moveDrag, suppressClick } = useTimelineDrag({
     dayWidth: props.dayWidth,
     date: displayedDate,
-    locked: isPast,
+    locked,
     duration,
     top,
     bounds: props.bounds,
@@ -111,7 +113,7 @@ export function TimelineCard(props: Props) {
       const offset = droppedTop - props.bounds.min
       if (date === displayedDate) {
         if (pending) setPending({ ...pending, offset })
-        else props.onMoveTop(submission_id, droppedTop)
+        else props.onMoveTop(submission_id, droppedTop, false)
         return
       }
       setPending({ date, duration, offset })
@@ -131,6 +133,7 @@ export function TimelineCard(props: Props) {
         `status-${status.toLowerCase()}`,
         additional_cost && 'has-extra-charges',
         isPast && 'is-past',
+        locked && 'is-locked',
         selected && 'selected',
         highlight && 'highlight',
         top - props.bounds.min < 34 && 'label-below',
@@ -155,8 +158,8 @@ export function TimelineCard(props: Props) {
         className="tl-card-open"
         style={{ maxWidth: props.labelWidth }}
         aria-label={label}
-        title={isPast
-          ? `${label}. Click to open. Past submissions cannot be moved or resized.`
+        title={locked
+          ? `${label}. Locked. Click to view or export.`
           : `${label}. Drag up or down to arrange within this project. Drag horizontally to change the date.`}
         {...bind('move')}
         onClick={(event) => {
@@ -170,7 +173,7 @@ export function TimelineCard(props: Props) {
           <span className="tl-subject">{subject || `Submission #${versand_nr}`}</span>
         </span>
       </button>
-      {!isPast && (['start', 'end'] as const).map((anchor) => (
+      {!locked && (['start', 'end'] as const).map((anchor) => (
         <span
           key={anchor}
           className={anchor === 'start' ? 'tl-resize' : 'tl-resize-left'}

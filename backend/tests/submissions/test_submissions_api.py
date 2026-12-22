@@ -10,6 +10,8 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 import psycopg
 import pytest
@@ -103,6 +105,61 @@ def preview(client: TestClient, drawing_ids: list[int], project_id: str = PROJEC
     return client.get(f"/api/projects/{project_id}/drawings/next-index", params={"drawing_ids": drawing_ids})
 
 
+def test_done_uses_next_slot_and_undo_restores_order(client, conn, drawings):
+    today = datetime.now(timezone.utc).date()
+    past = (today - timedelta(days=1)).isoformat()
+    future = (today + timedelta(days=1)).isoformat()
+    add_history(conn, PROJECT, 47, {drawings[0]: "0"}, past)
+    a, b, c = [
+        add_history(conn, PROJECT, nr, {drawing: "a"}, today.isoformat())
+        for nr, drawing in enumerate(drawings, 48)
+    ]
+    add_history(conn, PROJECT, 51, {drawings[0]: "b"}, future)
+    add_project(conn, OTHER)
+    other = add_history(conn, OTHER, 48, {}, today.isoformat())
+
+    def done(sid, expected, sent, token):
+        return client.post(
+            f"/api/submissions/{sid}/done", headers={"X-Timeline-Action": token},
+            json={"utc_offset_minutes": 0, "expected_ids": expected, "done_ids": sent},
+        )
+
+    def order():
+        return [(s["submission_id"], s["versand_nr"]) for s in
+                client.get(f"/api/projects/{PROJECT}/submissions").json()]
+
+    before = order()
+    first, second = str(uuid4()), str(uuid4())
+    result = done(b, [a, b, c], [], first)
+    assert result.status_code == 200, result.text
+    assert [(s["submission_id"], s["versand_nr"]) for s in result.json()] == [(b, 48), (a, 49), (c, 50)]
+    assert order() == [before[0], (b, 48), (a, 49), (c, 50), before[-1]]
+    assert indexes(client.get(f"/api/submissions/{b}").json()) == {"CODE-2": "a"}
+    assert client.get(f"/api/submissions/{other}").json()["versand_nr"] == 48
+    assert done(c, [a, b, c], [], str(uuid4())).status_code == 409
+    assert done(c, [b, a, c], [other], str(uuid4())).status_code == 422
+    assert done(before[-1][0], [b, a, c], [], str(uuid4())).status_code == 409
+    assert done(c, [b, a, c], [b], second).status_code == 200
+    assert order()[1:4] == [(b, 48), (c, 49), (a, 50)]
+    assert client.post("/api/timeline/undo/" + second).status_code == 204
+    assert order()[1:4] == [(b, 48), (a, 49), (c, 50)]
+    assert client.post("/api/timeline/undo/" + first).status_code == 204
+    assert order() == before
+
+
+def test_done_order_survives_later_changes(client, conn, drawings):
+    today = datetime.now(timezone.utc).date().isoformat()
+    a, b, c = [add_history(conn, PROJECT, nr, {drawing: "0"}, today) for nr, drawing in enumerate(drawings, 1)]
+    result = client.post(f"/api/submissions/{c}/done",
+                         json={"utc_offset_minutes": 0, "expected_ids": [a, b, c], "done_ids": []})
+    assert result.status_code == 200
+    assert client.patch(f"/api/submissions/{c}/duration", json={"duration_days": 3, "anchor": "end"}).is_success
+    duplicate = client.post(f"/api/submissions/{c}/duplicate").json()
+    assert [s["submission_id"] for s in client.get(f"/api/projects/{PROJECT}/submissions").json()] == [
+        c, a, b, duplicate["submission_id"],
+    ]
+
+
 def test_index_changes_only_when_revised(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:
     first, second, _ = drawings
 
@@ -183,6 +240,7 @@ def test_create_returns_and_stores_the_submission(
         "submission_date": "2026-12-12",
         "duration_days": 1,
         "subject": "",
+        "note": "",
         "status": "F",
         "format": "H",
         "channel": "P",
@@ -208,6 +266,25 @@ def test_create_returns_and_stores_the_submission(
         "SELECT DISTINCT d.project_id FROM submission_items i JOIN drawings d USING (drawing_id)"
     ).fetchall()
     assert stored == [{"project_id": PROJECT}]
+
+
+def test_submission_note(client, conn, drawings):
+    note = "Chờ xác nhận 21/12\nKiểm tra bản vẽ A/B"
+    created = create(client, drawings[:1], note=note)
+    assert created["note"] == note
+    sid = created["submission_id"]
+    path = f"/api/submissions/{sid}"
+    conn.execute("UPDATE submission_items SET revision_index='c' WHERE submission_id=%s", (sid,))
+    before = client.get(path).json()
+    after = client.patch(path, json={"note": "Đã xác nhận"}).json()
+    assert after == {**before, "note": "Đã xác nhận"}
+    assert client.get(path).json() == after
+    assert client.post(path + "/duplicate").json()["note"] == after["note"]
+    edit = dict(submission_date=created["submission_date"], status="F", drawing_ids=drawings)
+    assert client.patch(path, json=edit).json()["note"] == after["note"]
+    assert client.patch(path, json=dict(edit, note=note)).json()["note"] == note
+    assert client.patch(path, json={"note": ""}).json()["note"] == ""
+    assert client.get(path).json()["note"] == ""
 
 
 def test_update_submission_duration(client: TestClient, conn: psycopg.Connection, drawings: list[int]) -> None:

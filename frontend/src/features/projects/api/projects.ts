@@ -175,9 +175,3 @@ export function restorePlanliste(projectId: string, file: File): Promise<void> {
   body.append('file', file)
   return apiFetch(`/projects/${encodeURIComponent(projectId)}/restore-planliste`, { method: 'POST', body })
 }
-
-/** Tải file Excel Planliste dựng từ đúng mẫu Excel ban đầu của dự án. */
-export function downloadProjectPlanliste(projectId: string): Promise<string> {
-  const project = encodeURIComponent(projectId)
-  return apiDownload(`/projects/${project}/planliste.xlsx`, `${projectId}_Planliste.xlsm`)
-}

@@ -29,6 +29,7 @@ export interface Team {
 }
 
 export interface SubmissionDetail extends Submission {
+  note: string
   drawings: (Drawing & { revision_index: string })[]
 }
 
@@ -42,6 +43,7 @@ export interface SubmissionItem {
 export interface NewSubmission {
   submission_date: string
   subject: string
+  note: string
   status: Status
   format: Format
   channel: Channel
@@ -56,10 +58,7 @@ export interface NewSubmission {
   revised_ids: number[]
 }
 
-export type SubmissionUpdate = Pick<
-  NewSubmission,
-  'submission_date' | 'subject' | 'status' | 'additional_cost' | 'extra_charge_id' | 'overtime' | 'overtime_hours' | 'team_id'
-> & Pick<NewSubmission, 'index_mode' | 'drawing_ids' | 'revised_ids'>
+export type SubmissionUpdate = Omit<NewSubmission, 'format' | 'channel'> | Pick<NewSubmission, 'note'>
 
 export type IndexMode = 'numeric' | 'alphabetic'
 
@@ -116,36 +115,49 @@ export function updateSubmissionDuration(
   id: number,
   durationDays: number,
   anchor: DurationAnchor = 'start',
+  headers?: HeadersInit,
 ): Promise<Submission> {
   return apiFetch<Submission>(`/submissions/${id}/duration`, {
+    headers,
     method: 'PATCH',
     json: { duration_days: durationDays, anchor },
   })
 }
 
-export function updateSubmissionDate(id: number, submissionDate: string): Promise<Submission> {
+export function updateSubmissionDate(id: number, submissionDate: string, headers?: HeadersInit): Promise<Submission> {
   return apiFetch<Submission>(`/submissions/${id}/date`, {
+    headers,
     method: 'PATCH',
     json: { submission_date: submissionDate },
   })
 }
 
-export function updateSubmission(id: number, data: SubmissionUpdate): Promise<SubmissionDetail> {
-  return apiFetch<SubmissionDetail>(`/submissions/${id}`, { method: 'PATCH', json: data })
+export function updateSubmission(id: number, data: SubmissionUpdate, headers?: HeadersInit): Promise<SubmissionDetail> {
+  return apiFetch<SubmissionDetail>(`/submissions/${id}`, { method: 'PATCH', json: data, headers })
 }
 
 export function createSubmission(
   projectId: string,
   data: NewSubmission,
+  headers?: HeadersInit,
 ): Promise<SubmissionDetail> {
   return apiFetch<SubmissionDetail>(`/projects/${encodeURIComponent(projectId)}/submissions`, {
+    headers,
     method: 'POST',
     json: data,
   })
 }
 
-export function duplicateSubmission(id: number): Promise<SubmissionDetail> {
-  return apiFetch<SubmissionDetail>(`/submissions/${id}/duplicate`, { method: 'POST' })
+export function markSubmissionDone(id: number, expectedIds: number[], doneIds: number[], headers?: HeadersInit) {
+  return apiFetch<Submission[]>(`/submissions/${id}/done`, {
+    method: 'POST',
+    json: { utc_offset_minutes: -new Date().getTimezoneOffset(), expected_ids: expectedIds, done_ids: doneIds },
+    headers,
+  })
+}
+
+export function duplicateSubmission(id: number, headers?: HeadersInit): Promise<SubmissionDetail> {
+  return apiFetch<SubmissionDetail>(`/submissions/${id}/duplicate`, { method: 'POST', headers })
 }
 
 // Danh sách id nằm trên URL nên chia nhỏ để không vượt giới hạn độ dài của máy chủ
@@ -179,8 +191,8 @@ export async function previewNextIndex(
 }
 
 /** Chỉ xoá được lần gửi mới nhất của dự án. */
-export function deleteSubmission(id: number): Promise<void> {
-  return apiFetch<void>(`/submissions/${id}`, { method: 'DELETE' })
+export function deleteSubmission(id: number, headers?: HeadersInit): Promise<void> {
+  return apiFetch<void>(`/submissions/${id}`, { method: 'DELETE', headers })
 }
 
 /** Gỡ một bản vẽ khỏi lần gửi mới nhất; gỡ bản vẽ cuối cùng thì lần gửi bị xoá theo. */
@@ -212,7 +224,7 @@ export function downloadSubmissionPdf(target: PdfTarget): Promise<string> {
 }
 
 export function xlsxFileName({ project_id, versand_nr }: PdfTarget): string {
-  return `${project_id}_Versand${String(versand_nr).padStart(2, '0')}.xlsx`
+  return `${project_id}_Planliste_${String(versand_nr).padStart(3, '0')}.xlsx`
 }
 
 export function downloadSubmissionXlsx(target: PdfTarget): Promise<string> {
@@ -221,9 +233,39 @@ export function downloadSubmissionXlsx(target: PdfTarget): Promise<string> {
 
 export type BillFormat = 'xls' | 'pdf' | 'zip'
 
-export function downloadBills(target: PdfTarget, format: BillFormat): Promise<string> {
+export interface BillScope {
+  current: number
+  groups: { nr: number; hours: number }[]
+}
+
+export interface HoursLink {
+  url: string
+  uploaded_at: string
+  nr: number
+  nt: string
+}
+
+export function getHoursLink(id: number, signal: AbortSignal): Promise<HoursLink | null> {
+  return apiFetch(`/submissions/${id}/collecting-hours/onedrive`, { signal })
+}
+
+export function syncHoursLink(id: number, url: string): Promise<HoursLink> {
+  return apiFetch(`/submissions/${id}/collecting-hours/onedrive`, { method: 'POST', json: { url } })
+}
+
+export function unlinkHours(id: number): Promise<void> {
+  return apiFetch(`/submissions/${id}/collecting-hours/onedrive`, { method: 'DELETE' })
+}
+
+export function getBillScope(id: number): Promise<BillScope | null> {
+  return apiFetch(`/submissions/${id}/bill-scope`, { method: 'POST' })
+}
+
+export function downloadBills(target: PdfTarget, format: BillFormat, numbers?: number[]): Promise<string> {
+  const query = new URLSearchParams()
+  for (const nr of numbers ?? []) query.append('numbers', String(nr))
   return apiDownload(
-    `/submissions/${target.submission_id}/bills.${format}`,
+    `/submissions/${target.submission_id}/bills.${format}${numbers ? '?' + query : ''}`,
     `${target.project_id}_Bills.${format}`,
   )
 }

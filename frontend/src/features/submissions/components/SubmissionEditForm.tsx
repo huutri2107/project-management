@@ -9,7 +9,7 @@ import { Skeleton } from '../../../shared/components/Loading'
 import { plural } from '../../../shared/lib/text'
 import { DrawingPicker } from './DrawingPicker'
 import { SelectionSummary } from './SelectionSummary'
-import { isValidDate, SubmissionFields, type Fields } from './SubmissionFields'
+import { isValidDate, SubmissionFields, SubmissionNote, type Fields } from './SubmissionFields'
 import { useNextIndex } from './useNextIndex'
 
 interface Props {
@@ -28,6 +28,9 @@ export function SubmissionEditForm({
   onSave,
 }: Props) {
   const projectId = submission.project_id
+  const [note, setNote] = useState(submission.note)
+  const [otherEdits, setOtherEdits] = useState(false)
+  const noteOnly = !otherEdits && note !== submission.note
   const [fields, setFields] = useState<Fields>({
     submission_date: submission.submission_date,
     subject: submission.subject,
@@ -80,24 +83,26 @@ export function SubmissionEditForm({
   const exhausted = detail?.drawings
     .filter((drawing) => revised.has(drawing.drawing_id) && preview.nextIndex.get(drawing.drawing_id) == null)
     .map((drawing) => drawing.drawing_code) ?? []
-  const canSave =
+  const canSave = !saving && (noteOnly || (
     Boolean(detail) &&
     drawingIds.length > 0 &&
     isValidDate(fields.submission_date) &&
     preview.ready &&
     exhausted.length === 0 &&
-    (!fields.overtime || fields.overtime_hours === null || fields.overtime_hours > 0) &&
-    !saving
+    (!fields.overtime || fields.overtime_hours === null || fields.overtime_hours > 0)
+  ))
 
   useEffect(() => onCanSaveChange(canSave), [canSave, onCanSaveChange])
 
   function select(next: Set<number>) {
+    setOtherEdits(true)
     setSelected(next)
     setRevised((current) => new Set([...current].filter((id) => next.has(id))))
     setError(undefined)
   }
 
   function revise(ids: number[], value: boolean) {
+    setOtherEdits(true)
     setRevised((current) => {
       const next = new Set(current)
       for (const id of ids) {
@@ -116,9 +121,10 @@ export function SubmissionEditForm({
     onSavingChange(true)
     setError(undefined)
     try {
-      await onSave({
+      await onSave(noteOnly ? { note } : {
         submission_date: fields.submission_date,
         subject: fields.subject,
+        note,
         status: fields.status,
         additional_cost: fields.additional_cost,
         extra_charge_id: fields.extra_charge_id,
@@ -142,7 +148,7 @@ export function SubmissionEditForm({
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault()
       event.currentTarget.requestSubmit()
-    } else if (event.key === '/' && !target.matches('input:not([type=checkbox], [type=radio])')) {
+    } else if (event.key === '/' && !target.matches('textarea, input:not([type=checkbox], [type=radio])')) {
       event.preventDefault()
       event.currentTarget.querySelector<HTMLInputElement>('input[type=search]')?.focus()
     }
@@ -160,7 +166,10 @@ export function SubmissionEditForm({
             showIndex={revised.size > 0}
             disabled={saving}
             onProject={() => {}}
-            onChange={setFields}
+            onChange={(next) => {
+              setOtherEdits(true)
+              setFields(next)
+            }}
           />
           {preview.ready && exhausted.length > 0 && (
             <div className="callout warning">
@@ -177,6 +186,7 @@ export function SubmissionEditForm({
               onChange={select}
             />
           )}
+          <SubmissionNote value={note} onChange={setNote} disabled={saving} />
           {error && <ErrorMessage error={error} />}
         </div>
         <ResizeHandle

@@ -5,7 +5,6 @@ export {
   createSection,
   deleteDrawing,
   deleteSection,
-  downloadProjectPlanliste,
   restorePlanliste,
   getProject,
   listProjects,
@@ -24,4 +23,5 @@ export { ProjectFilter } from './components/ProjectFilter'
 export { useProjectFilter, writeProjectFilter } from './components/projectFilterParams'
 export { Welcome } from './components/Welcome'
 export { ProjectsPage } from './pages/ProjectsPage'
+export { UpdatePlanliste } from './components/UpdatePlanliste'
 export { MonthlyPlanlisteExport } from './components/MonthlyPlanlisteExport'

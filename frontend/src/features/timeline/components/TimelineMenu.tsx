@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 
 import { Icon } from '../../../shared/components/Icon'
+import { useSubmissionLock } from '../../submissions/components/SubmissionLock'
 import type { Submission } from '../../submissions'
 import type { TimelineVisibility } from './useTimelineVisibility'
 
@@ -25,8 +26,10 @@ interface Props {
 export function TimelineMenu({ target, visibility, onClose, onDuplicate, onDelete }: Props) {
   const menu = useRef<HTMLDivElement>(null)
   const { x, y, submission } = target
+  const { isLocked } = useSubmissionLock()
   const canHide = submission && visibility.canHide(submission.submission_id)
-  const canUnhide = visibility.hidden.size > 0
+  const canMarkDone = submission && visibility.canMarkDone(submission)
+  const canUnhide = visibility.hidden.size > 0 && !canMarkDone
 
   useLayoutEffect(() => {
     const el = menu.current!
@@ -79,6 +82,12 @@ export function TimelineMenu({ target, visibility, onClose, onDuplicate, onDelet
             New
           </button>
         )}
+        {canMarkDone && (
+          <button type="button" role="menuitem" onClick={action(() => visibility.markDone(submission))}>
+            <Icon name="check" />
+            Done
+          </button>
+        )}
         {submission && (
           <button
             type="button"
@@ -99,7 +108,7 @@ export function TimelineMenu({ target, visibility, onClose, onDuplicate, onDelet
             Hide
           </button>
         )}
-        {submission && visibility.isPast(submission) && (
+        {canHide && (
           <button
             type="button"
             role="menuitem"
@@ -122,7 +131,7 @@ export function TimelineMenu({ target, visibility, onClose, onDuplicate, onDelet
             Unhide
           </button>
         )}
-        {submission && (
+        {submission && !isLocked(submission) && (
           <button
             type="button"
             role="menuitem"

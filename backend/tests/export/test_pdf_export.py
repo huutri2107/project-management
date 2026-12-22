@@ -3,7 +3,7 @@
 Phần mở file bằng LibreOffice chỉ chạy được trong image Docker nên được thay bằng hàm giả.
 """
 
-from datetime import date
+from datetime import date, datetime, timezone
 from io import BytesIO
 from pathlib import Path
 
@@ -97,6 +97,50 @@ def test_download_contains_sends_up_to_the_chosen_one(
     sheet = load_workbook(BytesIO(jobs[0]))["DOCUMENTLIST"]
     assert (sheet["G6"].value, sheet["H6"].value) == (1, None)
     assert (sheet["G32"].value, sheet["E32"].value) == (0, "V")
+    assert all(sheet[f"G{row}"].font.color.rgb == "FFFF0000" for row in (6, 7, 8, 9, 15, 16, 17, 32))
+
+
+def test_done_exports_selected_drawings_in_next_slot(database, client, project, jobs):
+    today = datetime.now(timezone.utc).date()
+    with psycopg.connect(database) as conn:
+        conn.execute("UPDATE submissions SET submission_date = %s", (today,))
+        conn.execute(
+            "INSERT INTO submission_items (submission_id, drawing_id, revision_index) "
+            "SELECT %s, drawing_id, 'a' FROM drawings WHERE drawing_code='CODE-2'", (project[2],)
+        )
+    path = f"/api/submissions/{project[2]}"
+    assert client.post(path + "/done", json={
+        "utc_offset_minutes": 0, "expected_ids": [project[1], project[2]], "done_ids": [],
+    }).status_code == 200
+    excel = client.get(path + "/xlsx")
+    pdf = client.get(path + "/pdf")
+    assert excel.status_code == pdf.status_code == 200
+    assert "_Planliste_001." in excel.headers["content-disposition"]
+    assert pdf.headers["content-disposition"].endswith("_Planliste_001.pdf")
+    for payload in (excel.content, jobs[0]):
+        sheet = load_workbook(BytesIO(payload))["DOCUMENTLIST"]
+        assert [sheet[cell].value for cell in ("G6", "G15", "G32", "G35", "H6")] == [1, "P", None, "a", None]
+
+
+def test_submission_48_highlights_codes_in_print_excel_and_pdf(database, client, project, jobs):
+    with psycopg.connect(database) as conn:
+        last_id = conn.execute(
+            """INSERT INTO submissions (project_id,versand_nr,submission_date,status,format,channel)
+               SELECT %s,n,date '2026-11-07' + n,'V','S','M' FROM generate_series(3,48) n
+               RETURNING submission_id""", (PROJECT_ID,)
+        ).fetchall()[-1][0]
+
+    printed = client.get(f"/api/projects/{PROJECT_ID}/planliste.xlsx")
+    excel = client.get(f"/api/submissions/{last_id}/xlsx")
+    pdf = client.get(f"/api/submissions/{last_id}/pdf")
+    assert printed.status_code == excel.status_code == pdf.status_code == 200
+    assert jobs == [excel.content]
+    for content in (printed.content, excel.content):
+        sheet = load_workbook(BytesIO(content))["DOCUMENTLIST"]
+        assert [sheet[f"BB{row}"].value for row in (6, 15, 16, 17)] == [48, "V", "S", "M"]
+        for row in (6, 7, 8, 9, 15, 16, 17):
+            assert sheet[f"BB{row}"].font.color.rgb == "FFFF0000"
+            assert sheet[f"BA{row}"].font.color != sheet[f"BB{row}"].font.color
 
 
 def test_unknown_submission(client: TestClient, project: dict[int, int], jobs: list[bytes]) -> None:
@@ -143,7 +187,7 @@ def test_project_planliste_excel_keeps_the_template_and_current_sheet(
     response = client.get(f"/api/projects/{PROJECT_ID}/planliste.xlsx")
 
     assert response.status_code == 200
-    assert response.headers["content-disposition"] == f"attachment; filename*=UTF-8''{PROJECT_ID}_Planliste.xlsx"
+    assert response.headers["content-disposition"] == f"attachment; filename*=UTF-8''{PROJECT_ID}_Planliste_002.xlsx"
     assert template.read_bytes() == content
     sheet = load_workbook(BytesIO(response.content))["DOCUMENTLIST"]
     # Keep row 31 as a spacer so the first drawing is still importable at row 32.
@@ -158,6 +202,16 @@ def test_project_planliste_excel_keeps_the_template_and_current_sheet(
     assert (sheet["G6"].value, sheet["H6"].value) == (1, 2)
     assert (sheet["G15"].value, sheet["H15"].value) == ("V", "P")
     assert sheet["C40"].value == "=COUNTA(C29:C39)"
+
+
+def test_project_filename_follows_highest_exported_number(database, client, project):
+    path = f"/api/projects/{PROJECT_ID}/planliste.xlsx"
+    with psycopg.connect(database) as conn:
+        conn.execute("UPDATE submissions SET versand_nr=46 WHERE submission_id=%s", (project[2],))
+    assert client.get(path).headers["content-disposition"].endswith("_Planliste_046.xlsx")
+    with psycopg.connect(database) as conn:
+        conn.execute("DELETE FROM submissions WHERE project_id=%s", (PROJECT_ID,))
+    assert client.get(path).headers["content-disposition"].endswith("_Planliste.xlsx")
 
 
 def test_project_planliste_excel_reflects_sheet_edits(

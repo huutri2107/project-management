@@ -19,6 +19,25 @@ const INDEX_MODES: Record<IndexMode, CodeMeaning> = {
   alphabetic: { label: 'Alphabetic', note: '0 → a → b → c' },
 }
 
+export function SubmissionNote({ value, onChange, disabled }: {
+  value: string
+  onChange: (value: string) => void
+  disabled: boolean
+}) {
+  return (
+    <label className="field submission-note">
+      <span>Note</span>
+      <textarea
+        rows={6}
+        placeholder="Add a note (optional)"
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </label>
+  )
+}
+
 export interface Fields {
   submission_date: string
   subject: string

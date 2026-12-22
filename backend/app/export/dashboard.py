@@ -50,7 +50,7 @@ def _sum_hours(submissions: Iterable[DictRow]) -> HourTotals:
         path = hours_file(row["submission_id"], row["file_extension"])
         try:
             stat = path.stat()
-            nt += collected_hours(path, stat.st_mtime_ns, stat.st_size)
+            nt += collected_hours(path, stat.st_mtime_ns, stat.st_size, row["extra_charge_id"])
         except Exception:
             # Invalid or missing Excel files must not hide valid hours or other charts.
             unreadable_nt += 1
@@ -65,7 +65,7 @@ def all_project_hours(conn: Connection) -> HourTotals:
     # Read only hour-bearing submissions, without joining drawings or loading each project.
     rows = conn.execute(
         """
-        SELECT s.submission_id, s.additional_cost, h.file_extension, s.overtime, s.overtime_hours
+        SELECT s.submission_id, s.additional_cost, s.extra_charge_id, h.file_extension, s.overtime, s.overtime_hours
         FROM submissions s
         LEFT JOIN collecting_hours_files h USING (submission_id)
         WHERE s.additional_cost OR s.overtime
@@ -100,7 +100,7 @@ def project_dashboard(conn: Connection, project_id: str) -> ProjectDashboard:
 
     submissions = conn.execute(
         """
-        SELECT s.submission_id, s.additional_cost, h.file_extension, s.overtime, s.overtime_hours,
+        SELECT s.submission_id, s.additional_cost, s.extra_charge_id, h.file_extension, s.overtime, s.overtime_hours,
                s.team_id, t.team_name
         FROM submissions s
         LEFT JOIN collecting_hours_files h USING (submission_id)

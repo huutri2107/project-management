@@ -40,7 +40,8 @@ interface Props {
   notice?: ReactNode
   onOpen: (id: number) => void
   onResizeDuration: (id: number, durationDays: number, anchor: DurationAnchor) => Promise<void>
-  onMoveDate: (id: number, submissionDate: string) => Promise<void>
+  onMoveDate: (id: number, submissionDate: string, restorePositions: () => void) => Promise<void>
+  remember: (undo: () => void, submission?: Submission) => void
   onDuplicate: (id: number) => Promise<void>
   onDelete: (id: number) => Promise<void>
   /** Không truyền khi chưa thể tạo lần gửi (chưa có dự án) */
@@ -161,7 +162,7 @@ export function Timeline(props: Props) {
                   onOpen={props.onOpen}
                   onResizeDuration={props.onResizeDuration}
                   onMoveDate={props.onMoveDate}
-                  today={today}
+                  remember={props.remember}
                   onMenu={openMenu}
                 />
               ))}
@@ -200,7 +201,7 @@ export function Timeline(props: Props) {
             <span className="past">Past</span>
             <span>Submission</span>
             <span className="extra">Extra charges</span>
-            <p>Hold the mouse wheel and drag to pan. Right-click a blank cell to create a submission. Only today’s and future bars can be moved or resized.</p>
+            <p>Ctrl+Z undoes the last change. Hold the mouse wheel and drag to pan. Right-click a blank cell to create a submission.</p>
           </>
         )}
       </footer>

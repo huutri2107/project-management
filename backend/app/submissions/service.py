@@ -1,6 +1,6 @@
 """Truy vấn và quy tắc của lần gửi (task 04)."""
 
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import HTTPException
@@ -9,11 +9,11 @@ from psycopg.errors import UniqueViolation
 from app.core.db import Connection
 from app.projects import drawings_with_current_index, project_not_found
 from app.submissions.revision import IndexExhausted, IndexMode, index_to_send, next_index
-from app.submissions.schemas import SubmissionCreate, SubmissionUpdate, TeamCreate
+from app.submissions.schemas import SubmissionCreate, SubmissionDone, SubmissionNoteUpdate, SubmissionUpdate, TeamCreate
 
 _SUBMISSIONS = """
 SELECT s.submission_id, s.project_id, p.project_name, s.versand_nr, s.submission_date,
-       s.duration_days, s.subject, s.status, s.format, s.channel, s.additional_cost, s.overtime,
+       s.duration_days, s.subject, s.note, s.status, s.format, s.channel, s.additional_cost, s.overtime,
        s.overtime_hours,
        s.extra_charge_id,
        s.team_id, t.team_name,
@@ -90,8 +90,8 @@ def versand_nr_for_date(conn: Connection, project_id: str, submission_date: date
     ).fetchone()["nr"]
 
 
-def _renumber_submissions(conn: Connection, project_id: str) -> None:
-    """Đánh số tuần tự theo ngày gửi; ID giữ thứ tự ổn định khi cùng ngày."""
+def _renumber_submissions(conn: Connection, project_id: str, moved_id: int | None = None) -> None:
+    """Keep the saved order within a day. A rescheduled submission joins the end of its new day."""
     row = conn.execute(
         "SELECT coalesce(max(versand_nr), 0) AS max_nr, count(*) AS total"
         " FROM submissions WHERE project_id = %s",
@@ -106,11 +106,11 @@ def _renumber_submissions(conn: Connection, project_id: str) -> None:
     )
     conn.execute(
         "WITH ranked AS ("
-        " SELECT submission_id, row_number() OVER (ORDER BY submission_date, submission_id) AS nr"
+        " SELECT submission_id, row_number() OVER (ORDER BY submission_date, submission_id = %s, versand_nr) AS nr"
         " FROM submissions WHERE project_id = %s"
         ") UPDATE submissions s SET versand_nr = ranked.nr"
         " FROM ranked WHERE s.submission_id = ranked.submission_id",
-        (project_id,),
+        (moved_id, project_id),
     )
 
 
@@ -164,17 +164,61 @@ def get_submission(conn: Connection, submission_id: int) -> dict[str, Any]:
     return submission | {"drawings": drawings}
 
 
+def mark_submission_done(conn: Connection, submission_id: int, data: SubmissionDone) -> list[dict[str, Any]]:
+    """Assign the next sent number without changing dates, item ownership or other days."""
+    today = datetime.now(timezone(timedelta(minutes=data.utc_offset_minutes))).date()
+    with conn.transaction():
+        target = conn.execute(
+            "SELECT project_id FROM submissions WHERE submission_id = %s", (submission_id,)
+        ).fetchone()
+        if target is None or not _lock_project(conn, target["project_id"]):
+            raise submission_not_found(submission_id)
+        project_id = target["project_id"]
+        rows = list_submissions(conn, [project_id], today, today)
+        ids = [s["submission_id"] for s in rows]
+        if submission_id not in ids or ids != data.expected_ids:
+            raise HTTPException(409, "Today's submissions have changed. Refresh the timeline and try again.")
+        done = set(data.done_ids)
+        if submission_id in done or not done.issubset(ids) or len(done) != len(data.done_ids):
+            raise HTTPException(422, "Invalid completed submissions for this project and date.")
+
+        # Stable order for both previously completed and pending submissions.
+        ordered = [sid for sid in ids if sid in done] + [submission_id]
+        ordered.extend(sid for sid in ids if sid not in done and sid != submission_id)
+        changes = [(sid, row["versand_nr"]) for sid, row in zip(ordered, rows) if sid != row["submission_id"]]
+        if changes:
+            changed_ids, numbers = zip(*changes)
+            # Free only the affected slots before assigning their new owners (unique per project).
+            conn.execute(
+                "UPDATE submissions SET versand_nr = versand_nr + "
+                "(SELECT max(versand_nr) FROM submissions WHERE project_id = %s) "
+                "WHERE project_id = %s AND submission_id = ANY(%s)",
+                (project_id, project_id, list(changed_ids)),
+            )
+            conn.execute(
+                "UPDATE submissions s SET versand_nr = v.nr "
+                "FROM unnest(%s::bigint[], %s::integer[]) AS v(id, nr) "
+                "WHERE s.project_id = %s AND s.submission_id = v.id",
+                (list(changed_ids), list(numbers), project_id),
+            )
+            return list_submissions(conn, [project_id], today, today)
+        return rows
+
+
 def update_submission_duration(
     conn: Connection, submission_id: int, duration_days: int, anchor: str = "start"
 ) -> dict[str, Any]:
     with conn.transaction():
         found = conn.execute(
-            "SELECT project_id FROM submissions WHERE submission_id = %s", (submission_id,)
+            "SELECT project_id, duration_days FROM submissions WHERE submission_id = %s", (submission_id,)
         ).fetchone()
         if found is None:
             raise submission_not_found(submission_id)
         _lock_project(conn, found["project_id"])
+        moved_id = None
         if anchor == "start":
+            if duration_days != found["duration_days"]:
+                moved_id = submission_id
             conn.execute(
                 "UPDATE submissions SET submission_date = submission_date + (%s - duration_days),"
                 " duration_days = %s WHERE submission_id = %s",
@@ -185,7 +229,7 @@ def update_submission_duration(
                 "UPDATE submissions SET duration_days = %s WHERE submission_id = %s",
                 (duration_days, submission_id),
             )
-        _renumber_submissions(conn, found["project_id"])
+        _renumber_submissions(conn, found["project_id"], moved_id)
         return conn.execute(
             f"{_SUBMISSIONS} WHERE s.submission_id = %s", (submission_id,)
         ).fetchone()
@@ -194,7 +238,7 @@ def update_submission_duration(
 def update_submission_date(conn: Connection, submission_id: int, submission_date: date) -> dict[str, Any]:
     with conn.transaction():
         found = conn.execute(
-            "SELECT project_id FROM submissions WHERE submission_id = %s", (submission_id,)
+            "SELECT project_id, submission_date FROM submissions WHERE submission_id = %s", (submission_id,)
         ).fetchone()
         if found is None:
             raise submission_not_found(submission_id)
@@ -203,30 +247,36 @@ def update_submission_date(conn: Connection, submission_id: int, submission_date
             "UPDATE submissions SET submission_date = %s WHERE submission_id = %s",
             (submission_date, submission_id),
         )
-        _renumber_submissions(conn, found["project_id"])
+        moved_id = submission_id if submission_date != found["submission_date"] else None
+        _renumber_submissions(conn, found["project_id"], moved_id)
         return conn.execute(
             f"{_SUBMISSIONS} WHERE s.submission_id = %s", (submission_id,)
         ).fetchone()
 
 
 def update_submission(
-    conn: Connection, submission_id: int, data: SubmissionUpdate
+    conn: Connection, submission_id: int, data: SubmissionUpdate | SubmissionNoteUpdate
 ) -> dict[str, Any]:
     with conn.transaction():
         found = conn.execute(
-            "SELECT project_id FROM submissions WHERE submission_id = %s", (submission_id,)
+            "SELECT project_id, submission_date FROM submissions WHERE submission_id = %s", (submission_id,)
         ).fetchone()
         if found is None:
             raise submission_not_found(submission_id)
-        require_team(conn, data.team_id)
         _lock_project(conn, found["project_id"])
+        if isinstance(data, SubmissionNoteUpdate):
+            # Updating a note must never recalculate imported revision indexes.
+            conn.execute("UPDATE submissions SET note = %s WHERE submission_id = %s", (data.note, submission_id))
+            return get_submission(conn, submission_id)
+        require_team(conn, data.team_id)
         conn.execute(
-            "UPDATE submissions SET submission_date = %s, subject = %s, status = %s,"
+            "UPDATE submissions SET submission_date = %s, subject = %s, note = COALESCE(%s, note), status = %s,"
             " additional_cost = %s, extra_charge_id = %s, overtime = %s, overtime_hours = %s,"
             " team_id = %s WHERE submission_id = %s",
             (
                 data.submission_date,
                 data.subject,
+                data.note,
                 data.status,
                 data.additional_cost,
                 data.extra_charge_id,
@@ -236,7 +286,8 @@ def update_submission(
                 submission_id,
             ),
         )
-        _renumber_submissions(conn, found["project_id"])
+        moved_id = submission_id if data.submission_date != found["submission_date"] else None
+        _renumber_submissions(conn, found["project_id"], moved_id)
         position = conn.execute(
             "SELECT submission_date, versand_nr FROM submissions WHERE submission_id = %s",
             (submission_id,),
@@ -291,9 +342,9 @@ def duplicate_submission(conn: Connection, submission_id: int) -> dict[str, Any]
         source = get_submission(conn, submission_id)
         duplicate_id = conn.execute(
             "INSERT INTO submissions"
-            " (project_id, versand_nr, submission_date, duration_days, subject, status, format, channel,"
+            " (project_id, versand_nr, submission_date, duration_days, subject, note, status, format, channel,"
             " additional_cost, extra_charge_id, overtime, overtime_hours, team_id)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, FALSE, NULL, FALSE, NULL, %s)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, FALSE, NULL, FALSE, NULL, %s)"
             " RETURNING submission_id",
             (
                 source["project_id"],
@@ -301,6 +352,7 @@ def duplicate_submission(conn: Connection, submission_id: int) -> dict[str, Any]
                 source["submission_date"],
                 source["duration_days"],
                 source["subject"],
+                source["note"],
                 source["status"],
                 source["format"],
                 source["channel"],
@@ -380,14 +432,15 @@ def create_submission(conn: Connection, project_id: str, data: SubmissionCreate)
         indexes = indexes_to_send(drawings, set(data.revised_ids), data.index_mode)
         submission_id = conn.execute(
             "INSERT INTO submissions"
-            " (project_id, versand_nr, submission_date, subject, status, format, channel, additional_cost,"
+            " (project_id, versand_nr, submission_date, subject, note, status, format, channel, additional_cost,"
             " extra_charge_id, overtime, overtime_hours, team_id)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING submission_id",
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING submission_id",
             (
                 project_id,
                 next_versand_nr(conn, project_id),
                 data.submission_date,
                 data.subject,
+                data.note,
                 data.status,
                 data.format,
                 data.channel,

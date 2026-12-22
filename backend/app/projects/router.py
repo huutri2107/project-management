@@ -7,10 +7,12 @@ POST /projects/import/confirm: gửi lại đúng file đó để lưu vào data
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Path, Query, UploadFile
+from fastapi import APIRouter, Form, HTTPException, Path, Query, UploadFile
+from pydantic import TypeAdapter, ValidationError
 
 from app.core.db import DbConnection, DbId
 from app.projects import service
+from app.projects.drawing_update import update_register
 from app.projects.planliste import Planliste, PlanlisteError, read_planliste
 from app.projects.project_import import ProjectExists, check_new_project, delete_project, save_project
 from app.projects.template_sources import remember_sources, store_original
@@ -115,10 +117,33 @@ def delete_section(section_id: Annotated[DbId, Path()], conn: DbConnection) -> N
     service.delete_section(conn, section_id)
 
 
-def _read_upload(file: UploadFile) -> tuple[bytes, Planliste]:
+def _file_bytes(file: UploadFile) -> bytes:
     content = file.file.read(MAX_FILE_BYTES + 1)
     if len(content) > MAX_FILE_BYTES:
         raise HTTPException(413, "The file is too large (maximum 25 MB).")
+    return content
+
+
+@router.post("/projects/{project_id}/drawing-update/preview", tags=["projects"])
+def preview_update(project_id: str, file: UploadFile, conn: DbConnection):
+    return update_register(conn, project_id, _file_bytes(file))
+
+
+@router.post("/projects/{project_id}/drawing-update/confirm", tags=["projects"])
+def confirm_update(project_id: str, file: UploadFile, conn: DbConnection,
+                   version: Annotated[str, Form()], matches: Annotated[str, Form()],
+                   accept: Annotated[bool, Form()] = False,
+                   remove: Annotated[str, Form()] = "[]"):
+    try:
+        choices = TypeAdapter(dict[int, int | None]).validate_json(matches)
+        removed = TypeAdapter(set[int]).validate_json(remove)
+    except ValidationError:
+        raise HTTPException(422, "Invalid drawing matches.") from None
+    return update_register(conn, project_id, _file_bytes(file), version, choices, accept, removed)
+
+
+def _read_upload(file: UploadFile) -> tuple[bytes, Planliste]:
+    content = _file_bytes(file)
     try:
         return content, read_planliste(content)
     except PlanlisteError as exc:

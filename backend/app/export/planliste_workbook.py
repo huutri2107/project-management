@@ -17,7 +17,7 @@ from openpyxl.formula.translate import Translator
 from openpyxl.utils.cell import column_index_from_string, coordinate_from_string, get_column_letter
 
 from app.projects import FIRST_DRAWING_ROW, FIRST_SECTION_ROW, FIRST_SEND_COLUMN, LAST_SEND_COLUMN, SHEET_NAME
-from app.projects.planliste import read_planliste
+from app.projects.planliste import EDIT_MARKER, fingerprint, read_planliste
 
 from .planliste_refs import References
 
@@ -351,7 +351,68 @@ def _package(archive, parts, refs):
     return ("xlsm" if macro else "xlsx"), output.getvalue()
 
 
-def build_workbook(content, sections, drawings, sends, items, send_cells, yellow_codes=(), red_send_nr=None):
+def _edit_column(root, body, lines, boundary, source_key, nr):
+    """Keep identities and the export baseline outside all company data and print areas."""
+    last = max((column_index_from_string(coordinate_from_string(c.get("r"))[0])
+                for c in body.iter("c") if len(c)), default=0)
+    column = max(last, boundary) + 1
+    if column > 16384:
+        return  # A full-width sheet still exports and uses ordinary code matching.
+    letter = get_column_letter(column)
+    cols = root.find("cols")
+    if cols is None:
+        cols = ET.Element("cols")
+        root.insert(list(root).index(body), cols)
+    # Excel can have a default width spanning all unused columns. Split that range.
+    for col in list(cols):
+        start, end = int(col.get("min")), int(col.get("max"))
+        if start <= column <= end:
+            if end > column:
+                tail = deepcopy(col)
+                tail.set("min", str(column + 1))
+                cols.append(tail)
+            if start < column:
+                col.set("max", str(column - 1))
+            else:
+                cols.remove(col)
+    ET.SubElement(cols, "col", min=str(column), max=str(column), hidden="1", width="12", customWidth="1")
+    cols[:] = sorted(cols, key=lambda c: int(c.get("min")))
+    identities = {
+        n: (f'd:{line.data["drawing_id"]}' if "drawing_id" in line.data else f's:{line.data["section_id"]}')
+        for n, line in lines.items()
+    }
+    order = fingerprint(list(identities.values()))
+    for row in body.findall("row"):
+        n = int(row.get("r"))
+        if n == 6:
+            value = EDIT_MARKER
+        elif n == 7 and source_key:
+            value = f"PM2:{nr}:{source_key}:{order}"
+        elif n in lines:
+            item = lines[n].data
+            value = identities[n]
+            if source_key:
+                fields = ("drawing_code", "drawing_name") if "drawing_id" in item else ("name",)
+                value += "".join("|" + fingerprint(item[field]) for field in fields)
+        else:
+            continue
+        ref = f"{letter}{n}"
+        cell = row.find(f"c[@r='{ref}']")
+        if cell is None:
+            cell = ET.Element("c", r=ref)
+            index = next((i for i, c in enumerate(row) if c.tag != "c" or
+                          column_index_from_string(coordinate_from_string(c.get("r"))[0]) > column), len(row))
+            row.insert(index, cell)
+        _value(cell, value)
+    dimension = root.find("dimension")
+    if dimension is not None:
+        end, bottom = coordinate_from_string(dimension.get("ref").split(":")[-1])
+        right = get_column_letter(max(column, column_index_from_string(end)))
+        dimension.set("ref", f"A1:{right}{max(bottom, max(lines, default=6))}")
+
+
+def build_workbook(content, sections, drawings, sends, items, send_cells, yellow_codes=(), red_send_nr=None,
+                   *, edit=False, source_key=None):
     """Use the same row mapping for the project, monthly and per-submission exports."""
     count = max((s["versand_nr"] for s in sends), default=0)
     lines, refs, slots = _layout(content, sections, drawings, count)
@@ -410,4 +471,6 @@ def build_workbook(content, sections, drawings, sends, items, send_cells, yellow
             yellow = highlight if line and line.data.get("drawing_code") in yellow_codes else None
             _patch_row(row, source, target, line, values[target], refs, yellow, red_column, red_style)
             body.append(row)
+        if edit or source_key:
+            _edit_column(root, body, lines, refs.boundary + refs.extra, source_key, count)
         return _package(archive, parts, refs)

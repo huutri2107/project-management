@@ -1,6 +1,7 @@
 import './styles/submission.css'
 
 export {
+  downloadSubmissionXlsx,
   listProjectItems,
   listProjectSubmissions,
   updateSubmissionItem,

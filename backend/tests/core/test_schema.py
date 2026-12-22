@@ -17,6 +17,7 @@ COLUMNS = {
     "submissions": {
         "submission_id", "project_id", "versand_nr", "submission_date", "duration_days", "status", "format",
         "channel", "additional_cost", "overtime", "subject", "team_id", "overtime_hours", "extra_charge_id",
+        "note",
     },
     "submission_items": {"submission_id", "drawing_id", "revision_index"},
     "teams": {"team_id", "team_name"},
@@ -98,6 +99,7 @@ def test_empty_database(empty_database: str) -> None:
         "016_drawing_sort_order.sql",
         "017_drawing_sections.sql",
         "018_project_planlistes.sql",
+        "019_submission_note.sql",
     ]
     assert run_migrations() == []
 

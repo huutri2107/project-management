@@ -8,6 +8,7 @@ File không đọc được hoặc có dữ liệu sai thì ném PlanlisteError,
 """
 
 import re
+from hashlib import sha256
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -19,6 +20,16 @@ from openpyxl.utils import column_index_from_string, get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
 SHEET_NAME = "DOCUMENTLIST"
+EDIT_MARKER = "__PM_DRAWING_ID_V1__"
+
+
+def fingerprint(value) -> str:
+    """Compare exported values without duplicating drawing titles in hidden cells."""
+    return sha256(str(value or "").encode()).hexdigest()[:32]
+
+
+def submission_key(project_id, submission_id, nr, day):
+    return fingerprint((project_id, submission_id, nr, str(day)))
 
 # Dòng tiêu đề nhóm đầu tiên nằm trên dòng bản vẽ đầu tiên (dòng 25: BEWEHRUNGSPLÄNE)
 FIRST_SECTION_ROW = 25
@@ -164,6 +175,65 @@ def read_planliste(content: bytes) -> Planliste:
     )
 
 
+@dataclass
+class DrawingUpdateFile:
+    drawings: list[Drawing]
+    sections: list[Section]
+    keys: dict[int, str]
+    baseline: dict[int, list[str]]
+    number: int | None
+    source: str | None
+    order: str | None
+    history: dict[int, tuple]
+
+
+def read_drawing_update(content: bytes, project_id: str) -> DrawingUpdateFile:
+    """Read the register. Submission columns are evidence for matching, never imported."""
+    sheet, formulas = _open(content)
+    if _text(sheet["B2"]) != project_id:
+        raise PlanlisteError([f"Select the Planliste for {project_id}. Check project ID in B2."])
+    drawings, sections, _ = _read_sheet(sheet, formulas)
+    errors = []
+    _check_unique_codes(drawings, errors)
+    if not drawings:
+        errors.append("No drawings found. Check the codes in column C of DOCUMENTLIST.")
+    if errors:
+        raise PlanlisteError(errors)
+    # A submitted workbook may itself have been used as the original template.
+    column = next((c for c in range(sheet.max_column, 0, -1)
+                   if sheet.cell(6, c).value == EDIT_MARKER), None)
+    keys, baseline = {}, {}
+    source = order = None
+    columns = {c: _integer(sheet.cell(6, c).value)
+               for c in range(FIRST_SEND_COLUMN, _last_send_column(sheet) + 1)}
+    number = max((n for n in columns.values() if n), default=None)
+    if column:
+        stamp = _text(sheet.cell(7, column)) or ""
+        if stamp.startswith("PM2:"):
+            fields = stamp.split(":")
+            if len(fields) != 4 or fields[1] != str(number):
+                raise PlanlisteError(["The submission headers changed. Use the original Versand numbers."])
+            source, order = fields[2:]
+        for row in range(FIRST_DRAWING_ROW, sheet.max_row + 1):
+            key = _text(sheet.cell(row, column))
+            if key and key.startswith("d:") and (row in formulas or not _text(sheet.cell(row, 3))):
+                raise PlanlisteError([f"Enter a drawing code in C{row} or remove the entire row."])
+        for item in [*drawings, *sections]:
+            value = _text(sheet.cell(item.excel_row, column))
+            if value:
+                key, *fields = value.split("|")
+                keys[item.excel_row] = key
+                if source and fields:
+                    baseline[item.excel_row] = fields
+    history = {}
+    for d in drawings:
+        history[d.excel_row] = tuple(sorted(
+            (nr, index) for c, nr in columns.items()
+            if nr and (index := _revision_index(sheet.cell(d.excel_row, c))) is not None
+        ))
+    return DrawingUpdateFile(drawings, sections, keys, baseline, number, source, order, history)
+
+
 def read_drawing_codes(content: bytes) -> dict[int, str]:
     """Mã bản vẽ (cột C) theo số dòng, đọc giống hệt lúc nạp file."""
     workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
@@ -221,7 +291,8 @@ def _open(content: bytes) -> tuple[_ParsedSheet, set[int]]:
     finally:
         formulas.close()
         workbook.close()
-    return _ParsedSheet(cached_cells, worksheet.max_row, relevant_max_column), formula_rows
+    last_row = worksheet.max_row or max((r for r, _ in cached_cells), default=0)
+    return _ParsedSheet(cached_cells, last_row, relevant_max_column), formula_rows
 
 
 def _read_sheet(

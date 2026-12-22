@@ -2,13 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { useHotkey } from '../../../shared/hooks/useHotkey'
-import { fromDay, todayIso, toDay } from '../../../shared/lib/dates'
+import { fromDay, toDay } from '../../../shared/lib/dates'
+import { useSubmissionLock } from '../../submissions/components/SubmissionLock'
 import { EmptyState } from '../../../shared/components/EmptyState'
 import { ErrorMessage } from '../../../shared/components/ErrorMessage'
 import { Icon } from '../../../shared/components/Icon'
 import { Loading } from '../../../shared/components/Loading'
 import { ProjectFilter } from '../../projects'
 import { useSubmissionWorkspace } from '../../submissions'
+import { SubmissionActionContext } from '../../submissions/components/SubmissionAction'
+import { useTimelineUndo } from '../components/useTimelineUndo'
 import {
   EMPTY_SUBMISSION_FILTERS,
   filterSubmissions,
@@ -20,6 +23,8 @@ import {
   updateSubmissionDuration,
   duplicateSubmission,
   deleteSubmission,
+  markSubmissionDone,
+  type Submission,
   type DurationAnchor,
 } from '../../submissions/api/submissions'
 import { Timeline } from '../components/Timeline'
@@ -42,19 +47,9 @@ export function TimelinePage() {
   const [durationError, setDurationError] = useState<string>()
   const [submissionFilters, setSubmissionFilters] = useState<SubmissionFilterValues>(EMPTY_SUBMISSION_FILTERS)
   const timeline = useRef<TimelineHandle>(null)
-  const [today, setToday] = useState(todayIso)
-  useEffect(() => {
-    const refresh = () => setToday(todayIso())
-    const midnight = new Date()
-    midnight.setHours(24, 0, 0, 0)
-    const timer = window.setTimeout(refresh, midnight.getTime() - Date.now())
-    document.addEventListener('visibilitychange', refresh)
-    return () => {
-      window.clearTimeout(timer)
-      document.removeEventListener('visibilitychange', refresh)
-    }
-  }, [today])
-  const visibility = useTimelineVisibility(submissions, today)
+  const { today, isPast, setDone } = useSubmissionLock()
+  const { remember, perform } = useTimelineUndo(reload, setDurationError)
+  const visibility = useTimelineVisibility(submissions, remember, completeSubmission)
   const ready = projects.length > 0
   useHotkey('t', () => timeline.current?.goTo(today))
 
@@ -80,23 +75,43 @@ export function TimelinePage() {
   const createdShown =
     created !== undefined &&
     workspace.visible.some((s) => s.submission_id === created.submission_id)
+  async function completeSubmission(submission: Submission) {
+    setDurationError(undefined)
+    // Include hidden and filtered bars when choosing the next number for this project.
+    const group = submissions
+      .filter(s => s.project_id === submission.project_id && s.submission_date === today)
+      .sort((a, b) => a.versand_nr - b.versand_nr)
+    const ids = group.map(s => s.submission_id)
+    const done = group.filter(isPast).map(s => s.submission_id)
+    try {
+      // Undo the number change and Done together, even when old bars are locked.
+      await perform(async headers => {
+        const updated = await markSubmissionDone(submission.submission_id, ids, done, headers)
+        workspace.refreshSubmissions(...updated)
+        setDone(submission, true)
+      }, () => setDone(submission, false))
+    } catch (error) {
+      setDurationError(error instanceof Error ? error.message : 'Could not mark the submission as done.')
+      reload()
+    }
+  }
+
   async function resizeDuration(id: number, durationDays: number, anchor: DurationAnchor) {
     setDurationError(undefined)
     try {
-      await updateSubmissionDuration(id, durationDays, anchor)
-      setDurationError(undefined)
-      reload()
+      const updated = await perform(headers => updateSubmissionDuration(id, durationDays, anchor, headers))
+      workspace.refreshSubmissions(updated)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not save submission duration.'
       setDurationError(message)
       throw error
     }
   }
-  async function moveSubmissionDate(id: number, submissionDate: string) {
+  async function moveSubmissionDate(id: number, submissionDate: string, restorePositions: () => void) {
     setDurationError(undefined)
     try {
-      const updated = await updateSubmissionDate(id, submissionDate)
-      workspace.refreshSubmission(updated)
+      const updated = await perform(headers => updateSubmissionDate(id, submissionDate, headers), restorePositions)
+      workspace.refreshSubmissions(updated)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not move submission.'
       setDurationError(message)
@@ -106,7 +121,7 @@ export function TimelinePage() {
   async function duplicateTimelineSubmission(id: number) {
     setDurationError(undefined)
     try {
-      await duplicateSubmission(id)
+      await perform(headers => duplicateSubmission(id, headers))
       reload()
     } catch (error) {
       setDurationError(error instanceof Error ? error.message : 'Could not duplicate submission.')
@@ -115,7 +130,7 @@ export function TimelinePage() {
   async function deleteTimelineSubmission(id: number) {
     setDurationError(undefined)
     try {
-      await deleteSubmission(id)
+      await perform(headers => deleteSubmission(id, headers))
       if (selectedId === id) workspace.select(undefined)
       reload()
     } catch (error) {
@@ -180,6 +195,7 @@ export function TimelinePage() {
         projects={rows}
         submissions={timelineSubmissions}
         visibility={visibility}
+        remember={remember}
         initialDate={submissions.find((s) => s.submission_id === linkedId)?.submission_date}
         selectedId={selectedId}
         // Nháy mốc mới khi ngăn kéo đã đóng, lúc người dùng nhìn thấy được
@@ -192,7 +208,7 @@ export function TimelinePage() {
         onDelete={deleteTimelineSubmission}
         onPickDay={ready ? workspace.create : undefined}
       />
-      {workspace.panels}
+      <SubmissionActionContext.Provider value={perform}>{workspace.panels}</SubmissionActionContext.Provider>
     </div>
   )
 }

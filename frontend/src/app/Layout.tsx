@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router'
 
 import { useSignedInUser } from './Accounts'
 import { DatabaseStatus } from './DatabaseStatus'
+import { SubmissionLockProvider } from '../features/submissions/components/SubmissionLock'
 import { Icon } from '../shared/components/Icon'
 import { ResizeHandle } from '../shared/components/ResizeHandle'
 
@@ -57,7 +58,9 @@ export function Layout() {
         />
       </header>
       <main className="app-main">
-        <Outlet />
+        <SubmissionLockProvider>
+          <Outlet />
+        </SubmissionLockProvider>
       </main>
     </div>
   )

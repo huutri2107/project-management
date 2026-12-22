@@ -1,0 +1,96 @@
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi import HTTPException
+from planliste_factory import PROJECT_ID, planliste_bytes
+from app.core.db import connect
+from app.submissions.undo import undo
+
+
+def state():
+    with connect() as conn:
+        return [conn.execute(f"SELECT * FROM {table} ORDER BY 1,2").fetchall()
+                for table in ("submissions", "submission_items", "collecting_hours_files")]
+
+
+@pytest.fixture
+def original(database, client):
+    response = client.post("/api/projects/import/confirm", files={"file": ("base.xlsx", planliste_bytes())})
+    assert response.status_code == 201
+    with connect() as conn:
+        conn.execute("UPDATE submissions SET subject='Test', overtime=true, overtime_hours=38 WHERE versand_nr=1")
+        conn.execute("""INSERT INTO collecting_hours_files (submission_id, file_extension, original_name)
+                        SELECT submission_id,'xlsx','hours.xlsx' FROM submissions WHERE versand_nr=1""")
+    return state()
+
+
+@pytest.mark.parametrize("op", ["move", "resize", "delete", "duplicate", "edit", "create"])
+def test_each_undo_restores_exact_submission(original, client, op):
+    token = str(uuid4())
+    headers = {"X-Timeline-Action": token}
+    path = "/api/submissions/" + str(original[0][0]["submission_id"])
+    data = dict(submission_date="2026-05-14", subject="Another", status="F", drawing_ids=[original[1][0]["drawing_id"]])
+    if op == "move":
+        response = client.patch(path + "/date", headers=headers, json={"submission_date": "2027-01-01"})
+    elif op == "resize":
+        response = client.patch(path + "/duration", headers=headers, json={"duration_days": 24, "anchor": "start"})
+    elif op == "delete":
+        response = client.delete(path, headers=headers)
+    elif op == "duplicate":
+        response = client.post(path + "/duplicate", headers=headers)
+    elif op == "edit":
+        response = client.patch(path, headers=headers, json=dict(data, revised_ids=data["drawing_ids"]))
+    else:
+        response = client.post(f"/api/projects/{PROJECT_ID}/submissions", headers=headers, json=dict(data, format="S", channel="M"))
+    assert response.is_success, response.text
+    assert state() != original
+    assert client.post("/api/timeline/undo/" + token).status_code == 204
+    assert state() == original
+    assert client.post("/api/timeline/undo/" + token).status_code == 409
+
+
+def test_latest_action_only_and_conflicts(original, client):
+    path = "/api/submissions/" + str(original[0][0]["submission_id"])
+    first, second = str(uuid4()), str(uuid4())
+    for key in [first, second]:
+        assert client.post(path + "/duplicate", headers={"X-Timeline-Action": key}).is_success
+    assert client.post("/api/timeline/undo/" + first).status_code == 409
+    with connect() as conn, pytest.raises(HTTPException) as exc:
+        undo(conn, uuid4(), UUID(second))
+    assert exc.value.status_code == 409
+    assert client.patch(path + "/date", json={"submission_date": "2027-02-14"}).is_success
+    current = state()
+    assert client.post("/api/timeline/undo/" + second).status_code == 409
+    assert state() == current
+
+
+def test_successive_undo_restores_each_previous_state(original, client):
+    path = "/api/submissions/" + str(original[0][0]["submission_id"])
+    steps = []
+    for method, suffix, data in [
+        ("PATCH", "/date", {"submission_date": "2027-01-01"}),
+        ("PATCH", "/duration", {"duration_days": 12, "anchor": "end"}),
+        ("POST", "/duplicate", None),
+        ("DELETE", "", None),
+    ]:
+        token = str(uuid4())
+        steps.append((token, state()))
+        response = client.request(method, path + suffix, headers={"X-Timeline-Action": token}, json=data)
+        assert response.is_success, response.text
+    for token, expected in reversed(steps):
+        response = client.post("/api/timeline/undo/" + token)
+        assert response.status_code == 204, response.text
+        assert state() == expected
+    assert client.post("/api/timeline/undo/" + token).status_code == 409
+
+
+def test_do_not_undo_over_intervening_change(original, client):
+    path = "/api/submissions/" + str(original[0][0]["submission_id"])
+    first, second = str(uuid4()), str(uuid4())
+    assert client.post(path + "/duplicate", headers={"X-Timeline-Action": first}).is_success
+    assert client.patch(path + "/date", json={"submission_date": "2027-01-01"}).is_success
+    saved = state()
+    assert client.delete(path, headers={"X-Timeline-Action": second}).is_success
+    assert client.post("/api/timeline/undo/" + second).status_code == 204
+    assert client.post("/api/timeline/undo/" + first).status_code == 409
+    assert state() == saved

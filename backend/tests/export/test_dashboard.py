@@ -58,7 +58,12 @@ def test_project_dashboard(database, client):
     assert updated["nt_hours"] == 14.5
     assert updated["pending_nt"] == 0
     hours_file(ids[1]["submission_id"], "xlsx").unlink()
-    upload(0, content)
+    # A Planliste is not an hours file. Reject it before replacing the valid upload.
+    url = f"/api/submissions/{ids[0]['submission_id']}/collecting-hours"
+    assert client.post(url, files={"file": ("wrong.xlsx", content)}).status_code == 422
+    assert client.get(path).json()["nt_hours"] == 10
+    # An unreadable file already on disk must not hide the other dashboard metrics.
+    hours_file(ids[0]["submission_id"], "xlsx").write_bytes(content)
     partial = client.get(path).json()
     assert partial["unreadable_nt"] == 2
     assert partial["ot_hours"] == 2.75

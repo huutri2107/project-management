@@ -13,7 +13,7 @@ import { Skeleton } from '../../../shared/components/Loading'
 import { DrawingPicker } from './DrawingPicker'
 import { ProjectChooser } from './ProjectChooser'
 import { SelectionSummary } from './SelectionSummary'
-import { isValidDate, SubmissionFields, type Fields } from './SubmissionFields'
+import { isValidDate, SubmissionFields, SubmissionNote, type Fields } from './SubmissionFields'
 import { useNextIndex } from './useNextIndex'
 import { useSaveSubmission } from './useSaveSubmission'
 
@@ -47,6 +47,7 @@ export function SubmissionForm(props: Props) {
     overtime_hours: null,
     team_id: null,
   })
+  const [note, setNote] = useState('')
   const [selected, setSelected] = useState<Set<number>>(new Set())
   /** Báº£n váº½ Ä‘Ã£ chá»n vÃ  Ä‘Æ°á»£c Ä‘Ã¡nh dáº¥u Ä‘Ã£ sá»­a. Máº·c Ä‘á»‹nh khÃ´ng cÃ³: gá»­i láº¡i thÃ¬ giá»¯ nguyÃªn index */
   const [revised, setRevised] = useState<Set<number>>(new Set())
@@ -108,6 +109,7 @@ export function SubmissionForm(props: Props) {
   function submit() {
     if (detail && canSave) save(detail, {
         ...fields,
+        note,
         format: 'S',
         drawing_ids: drawingIds,
         revised_ids: drawingIds.filter((id) => revised.has(id)),
@@ -116,7 +118,7 @@ export function SubmissionForm(props: Props) {
 
   function close() {
     if (saving) return
-    if (selected.size === 0 || window.confirm('Discard this submission?')) onClose()
+    if ((!selected.size && !note.trim()) || window.confirm('Discard this submission?')) onClose()
   }
 
   function handleKeyDown(event: KeyboardEvent<Element>) {
@@ -124,7 +126,7 @@ export function SubmissionForm(props: Props) {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault()
       submit()
-    } else if (event.key === '/' && !target.matches('input:not([type=checkbox], [type=radio])')) {
+    } else if (event.key === '/' && !target.matches('textarea, input:not([type=checkbox], [type=radio])')) {
       event.preventDefault()
       event.currentTarget.querySelector<HTMLInputElement>('input[type=search]')?.focus()
     }
@@ -224,6 +226,7 @@ export function SubmissionForm(props: Props) {
                 onChange={select}
               />
             )}
+            <SubmissionNote value={note} onChange={setNote} disabled={saving} />
           </div>
           <ResizeHandle
             label="Resize settings column"
