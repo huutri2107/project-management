@@ -28,6 +28,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
+      - name: Install LibreOffice for Excel and PDF bill export tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libreoffice-calc python3-uno fonts-liberation fonts-crosextra-carlito
+          /usr/bin/python3 -I -c "import uno"
       # Test cần file Excel thật (không commit) tự bỏ qua
       - run: uv run --frozen pytest
         env:
