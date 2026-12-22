@@ -10,7 +10,6 @@ import type { OpenTimelineMenu } from './TimelineMenu'
 
 import type { Submission } from '../../submissions'
 import { STATUS } from '../../../shared/lib/codes'
-import { Icon } from '../../../shared/components/Icon'
 import { formatDate, fromDay, toDay } from '../../../shared/lib/dates'
 import { plural } from '../../../shared/lib/text'
 import type { Tip } from './CardTooltip'
@@ -59,8 +58,7 @@ export function TimelineCard(props: Props) {
   const durationLabel = plural(duration, 'day')
   const label = `${project_id}, submission #${versand_nr}${subject ? `, ${subject}` : ''}, ${formatDate(
     displayedDate,
-  )}, ${durationLabel}, status ${status} ${STATUS[status].label}, ${plural(drawing_count, 'drawing')}` +
-    (submission.team_name ? `, ${submission.team_name}` : '')
+  )}, ${durationLabel}, status ${status} ${STATUS[status].label}, ${plural(drawing_count, 'drawing')}`
 
   useLayoutEffect(() => {
     if (pending?.date !== submission.submission_date || pending.duration !== submission.duration_days) return
@@ -170,12 +168,6 @@ export function TimelineCard(props: Props) {
           onOpen(submission_id)
         }}
       >
-        {submission.team_name && (
-          <span className="tl-card-team" aria-hidden="true" style={{ maxWidth: Math.min(260, props.labelWidth ?? 260) }}>
-            <Icon name="users" />
-            <span>{submission.team_name}</span>
-          </span>
-        )}
         <span className="tl-card-top">
           <i className="tl-status">{status}</i>
           <span className="tl-subject">{subject || `Submission #${versand_nr}`}</span>

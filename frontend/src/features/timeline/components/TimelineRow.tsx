@@ -32,12 +32,12 @@ interface Props {
 /** Hàng của một dự án: tên dính bên trái, các thanh thời lượng xếp tầng trên lưới ngày. */
 export const TimelineRow = memo(function TimelineRow(props: Props) {
   const { project, submissions, zoom, first, count, dayWidth, onTip } = props
-  const { cards, height, rowHeight, teamSpace } = useMemo(
+  const { cards, height, rowHeight } = useMemo(
     () => placeCards(submissions, first, dayWidth, zoom),
     [submissions, first, dayWidth, zoom],
   )
   // Xếp tầng trước khi ẩn để giữ nguyên vị trí các thanh và chiều cao từng hàng.
-  const { track, placed, saveTop, bounds, restorePositions } = useTimelinePositions(project.project_id, cards, height, zoom, teamSpace)
+  const { track, placed, saveTop, bounds, restorePositions } = useTimelinePositions(project.project_id, cards, height, zoom)
   const visibleCards = useMemo(
     () => placed.filter(({ submission }) => !props.hiddenIds.has(submission.submission_id)),
     [placed, props.hiddenIds],
@@ -47,10 +47,10 @@ export const TimelineRow = memo(function TimelineRow(props: Props) {
   const labelWidths = useMemo(() => visibleCards.map((card, index) => {
     for (let i = index + 1; i < visibleCards.length; i++) {
       const next = visibleCards[i]
-      if (Math.abs(next.top - card.top) < bounds.laneHeight) return next.left - card.left - 3
+      if (Math.abs(next.top - card.top) < cardHeight) return next.left - card.left - 3
     }
     return undefined
-  }), [visibleCards, bounds.laneHeight])
+  }), [visibleCards, cardHeight])
 
   return (
     <div
