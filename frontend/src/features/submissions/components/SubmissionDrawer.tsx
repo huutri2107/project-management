@@ -121,7 +121,7 @@ export function SubmissionDrawer({ projects, id, justCreated, onDeleted, onClose
       {!data && !error && <Skeleton label="Loading submission…" />}
       {data && (
         <>
-          {justCreated && (
+          {justCreated && !editing && (
             <div className="callout success saved-banner" role="status">
               <Icon name="check" />
               <span>Submission saved. You can print the PDF now.</span>
