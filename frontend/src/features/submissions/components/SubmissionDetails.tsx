@@ -1,4 +1,5 @@
 import type { SubmissionDetail } from '../api/submissions'
+import { displaySubject } from '../subjectTypes'
 import { DrawingCode } from '../../../shared/components/DrawingCode'
 import { StatusBadge } from '../../../shared/components/StatusBadge'
 import { plural } from '../../../shared/lib/text'
@@ -14,7 +15,7 @@ export function SubmissionDetails({ submission }: Props) {
     <>
       <section className="submission-subject" aria-label="Subject">
         <span>Subject</span>
-        <strong>{subject || '—'}</strong>
+        <strong>{displaySubject(subject) || '—'}</strong>
       </section>
       <dl className="properties">
         <dt>Status</dt>

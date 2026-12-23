@@ -17,6 +17,7 @@ import { useDrawingTeams } from './useDrawingTeams'
 import { isValidDate, SubmissionFields, SubmissionNote, type Fields } from './SubmissionFields'
 import { useNextIndex } from './useNextIndex'
 import { useSaveSubmission } from './useSaveSubmission'
+import { DEFAULT_SUBJECT } from '../subjectTypes'
 
 interface Props {
   projects: Project[]
@@ -38,7 +39,7 @@ export function SubmissionForm(props: Props) {
   // Máº·c Ä‘á»‹nh giá»‘ng file máº«u (task 04)
   const [fields, setFields] = useState<Fields>({
     submission_date: props.initialDate,
-    subject: '',
+    subject: DEFAULT_SUBJECT,
     status: 'V',
     channel: 'M',
     index_mode: 'alphabetic',
@@ -111,6 +112,7 @@ export function SubmissionForm(props: Props) {
   function submit() {
     if (detail && canSave) save(detail, {
         ...fields,
+        subject: fields.subject.trimEnd(),
         drawing_teams: assignments.data,
         note,
         format: 'S',

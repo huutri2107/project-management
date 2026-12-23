@@ -45,7 +45,7 @@ export function placeCards(
   zoom: Zoom,
 ): { cards: Placed[]; height: number; rowHeight: number; teamSpace: number } {
   const { cardHeight } = ZOOMS[zoom]
-  const teamSpace = submissions.some(s => s.team_name) ? 18 : 0
+  const teamSpace = submissions.some(s => s.team_name || s.additional_cost) ? 18 : 0
   const step = cardHeight + teamSpace + CARD_GAP
   const ends: number[] = []
   const startDay = (submission: Submission) =>
@@ -60,7 +60,10 @@ export function placeCards(
     // Reserve enough room for the whole subject label while preserving the bar's date-based width.
     const subject = submission.subject || `Submission #${submission.versand_nr}`
     const labelWidth = subject.length * (zoom === 'quarter' ? 4.8 : 6.2) + 42
-    const teamWidth = submission.team_name ? Math.min(260, submission.team_name.length * 7 + 24) : 0
+    const coinSpace = submission.additional_cost ? 13 + 4 : 0 // Coin width and flex gap
+    const teamWidth = submission.team_name
+      ? Math.min(260, submission.team_name.length * 7 + 24 + coinSpace)
+      : coinSpace
     const occupiedWidth = Math.max(width, labelWidth, teamWidth)
     let lane = ends.findIndex((end) => end <= left)
     if (lane === -1) lane = ends.length

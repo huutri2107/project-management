@@ -127,7 +127,7 @@ export function SubmissionEditForm({
       const teams = { team_ids: fields.team_ids, drawing_teams: assignments.data }
       await onSave(metadataOnly ? (teamsChanged ? { note, ...teams } : { note }) : {
         submission_date: fields.submission_date,
-        subject: fields.subject,
+        subject: fields.subject.trimEnd(),
         note,
         status: fields.status,
         additional_cost: fields.additional_cost,

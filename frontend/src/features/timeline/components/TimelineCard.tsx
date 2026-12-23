@@ -14,6 +14,9 @@ import { Icon } from '../../../shared/components/Icon'
 import { formatDate, fromDay, toDay } from '../../../shared/lib/dates'
 import { plural } from '../../../shared/lib/text'
 import type { Tip } from './CardTooltip'
+import { TeamLabel } from './TeamLabel'
+import { ExtraChargesIcon } from './ExtraChargesIcon'
+import { displaySubject, subjectType } from '../../submissions/subjectTypes'
 import type { DurationAnchor } from '../../submissions/api/submissions'
 
 interface Props {
@@ -38,7 +41,8 @@ interface Props {
 /** Kéo ngang để dời ngày, kéo dọc để sắp xếp trong dự án, kéo hai đầu để đổi thời lượng. */
 export function TimelineCard(props: Props) {
   const { submission, selected, highlight, onOpen, onResizeDuration, onMoveDate, onTip } = props
-  const { submission_id, project_id, versand_nr, subject, status, drawing_count, additional_cost } = submission
+  const { submission_id, project_id, versand_nr, status, drawing_count, additional_cost } = submission
+  const subject = displaySubject(submission.subject)
   // Keep the whole displayed interval until the refreshed list catches up, including
   // when another drag starts immediately after resizing the right edge.
   const [pending, setPending] = useState<{ date: string; duration: number; offset?: number }>()
@@ -60,7 +64,7 @@ export function TimelineCard(props: Props) {
   const label = `${project_id}, submission #${versand_nr}${subject ? `, ${subject}` : ''}, ${formatDate(
     displayedDate,
   )}, ${durationLabel}, status ${status} ${STATUS[status].label}, ${plural(drawing_count, 'drawing')}` +
-    (submission.team_name ? `, ${submission.team_name}` : '')
+    (additional_cost ? ', Extra charges' : '') + (submission.team_name ? `, ${submission.team_name}` : '')
 
   useLayoutEffect(() => {
     if (pending?.date !== submission.submission_date || pending.duration !== submission.duration_days) return
@@ -130,10 +134,10 @@ export function TimelineCard(props: Props) {
     <div
       ref={card}
       data-submission-id={submission_id}
+      data-subject-kind={subjectType(subject)?.id}
       className={[
         'tl-card',
         `status-${status.toLowerCase()}`,
-        additional_cost && 'has-extra-charges',
         isPast && 'is-past',
         locked && 'is-locked',
         selected && 'selected',
@@ -170,10 +174,15 @@ export function TimelineCard(props: Props) {
           onOpen(submission_id)
         }}
       >
-        {submission.team_name && (
+        {(submission.team_name || additional_cost) && (
           <span className="tl-card-team" aria-hidden="true" style={{ maxWidth: Math.min(260, props.labelWidth ?? 260) }}>
-            <Icon name="users" />
-            <span>{submission.team_name}</span>
+            {additional_cost && <ExtraChargesIcon />}
+            {submission.team_name && (
+              <>
+                <Icon name="users" />
+                <TeamLabel submission={submission} />
+              </>
+            )}
           </span>
         )}
         <span className="tl-card-top">

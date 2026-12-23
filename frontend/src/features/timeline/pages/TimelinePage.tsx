@@ -28,6 +28,7 @@ import {
   type DurationAnchor,
 } from '../../submissions/api/submissions'
 import { Timeline } from '../components/Timeline'
+import { TimelineTeamNames } from '../components/TeamLabel'
 import { TimelineToolbar } from '../components/TimelineToolbar'
 import type { TimelineHandle } from '../components/useTimelineScroll'
 import { useTimelineVisibility } from '../components/useTimelineVisibility'
@@ -40,6 +41,10 @@ const BESIDE_DRAWER = 0.25
 export function TimelinePage() {
   const { zoom, setZoom } = useZoomParam()
   const workspace = useSubmissionWorkspace()
+  const teamNames = useMemo(
+    () => new Map(workspace.teams?.map(team => [team.team_id, team.team_name])),
+    [workspace.teams],
+  )
   const { loaded, error, reload, projects, submissions, filter, selectedId, created } =
     workspace
   // Lần gửi trên link lúc mở trang: timeline cuộn tới đó
@@ -181,33 +186,36 @@ export function TimelinePage() {
       />
       {ready && (
         <SubmissionFilters
+          teams={workspace.teams}
           filters={submissionFilters}
           onChange={setSubmissionFilters}
           className="timeline-submission-filters"
         />
       )}
       {durationError && <ErrorMessage error={durationError} />}
-      <Timeline
-        ref={timeline}
-        zoom={zoom}
-        today={today}
-        dates={dates}
-        projects={rows}
-        submissions={timelineSubmissions}
-        visibility={visibility}
-        remember={remember}
-        initialDate={submissions.find((s) => s.submission_id === linkedId)?.submission_date}
-        selectedId={selectedId}
-        // Nháy mốc mới khi ngăn kéo đã đóng, lúc người dùng nhìn thấy được
-        highlightId={selectedId ? undefined : created?.submission_id}
-        notice={notice}
-        onOpen={workspace.select}
-        onResizeDuration={resizeDuration}
-        onMoveDate={moveSubmissionDate}
-        onDuplicate={duplicateTimelineSubmission}
-        onDelete={deleteTimelineSubmission}
-        onPickDay={ready ? workspace.create : undefined}
-      />
+      <TimelineTeamNames.Provider value={teamNames}>
+        <Timeline
+          ref={timeline}
+          zoom={zoom}
+          today={today}
+          dates={dates}
+          projects={rows}
+          submissions={timelineSubmissions}
+          visibility={visibility}
+          remember={remember}
+          initialDate={submissions.find((s) => s.submission_id === linkedId)?.submission_date}
+          selectedId={selectedId}
+          // Nháy mốc mới khi ngăn kéo đã đóng, lúc người dùng nhìn thấy được
+          highlightId={selectedId ? undefined : created?.submission_id}
+          notice={notice}
+          onOpen={workspace.select}
+          onResizeDuration={resizeDuration}
+          onMoveDate={moveSubmissionDate}
+          onDuplicate={duplicateTimelineSubmission}
+          onDelete={deleteTimelineSubmission}
+          onPickDay={ready ? workspace.create : undefined}
+        />
+      </TimelineTeamNames.Provider>
       <SubmissionActionContext.Provider value={perform}>{workspace.panels}</SubmissionActionContext.Provider>
     </div>
   )

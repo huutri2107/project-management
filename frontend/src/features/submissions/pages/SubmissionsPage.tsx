@@ -50,7 +50,7 @@ export function SubmissionsPage() {
 
       {ready && (
         <>
-          <SubmissionFilters filters={filters} onChange={setFilters} />
+          <SubmissionFilters teams={workspace.teams} filters={filters} onChange={setFilters} />
           <SubmissionTable
             submissions={filtered}
             emptyMessage={submissions.length > 0 ? 'No submissions match these filters.' : undefined}

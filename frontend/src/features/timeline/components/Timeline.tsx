@@ -12,10 +12,12 @@ import { Link } from 'react-router'
 
 import type { Project } from '../../projects'
 import type { Submission } from '../../submissions'
+import { SUBJECT_TYPES } from '../../submissions/subjectTypes'
 import type { DurationAnchor } from '../../submissions/api/submissions'
 import { fromDay, toDay } from '../../../shared/lib/dates'
 import { Icon } from '../../../shared/components/Icon'
 import { CardTooltip, type Tip } from './CardTooltip'
+import { ExtraChargesIcon } from './ExtraChargesIcon'
 import { dayRange, monthSegments, type Zoom } from './layout'
 import { TimelineMenu, type MenuTarget, type OpenTimelineMenu } from './TimelineMenu'
 import type { TimelineVisibility } from './useTimelineVisibility'
@@ -200,7 +202,10 @@ export function Timeline(props: Props) {
           <>
             <span className="past">Past</span>
             <span>Submission</span>
-            <span className="extra">Extra charges</span>
+              {SUBJECT_TYPES.map(type => (
+                <span key={type.id} data-subject-kind={type.id}>{type.label}</span>
+              ))}
+              <span className="extra"><ExtraChargesIcon />Extra charges</span>
             <p>Ctrl+Z undoes the last change. Hold the mouse wheel and drag to pan. Right-click a blank cell to create a submission.</p>
           </>
         )}

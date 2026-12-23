@@ -285,6 +285,61 @@ button.pdf-button.error {
   gap: var(--space-4);
 }
 
+[data-subject-kind="new-plans"] { --subject-color: #7946bc; }
+[data-subject-kind="revision"] { --subject-color: #b83268; }
+[data-subject-kind="approval"] { --subject-color: #12784c; }
+
+.subject-input {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-field);
+}
+
+.subject-input:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: var(--glow-soft);
+}
+
+.subject-input input[type="text"],
+.subject-input input[type="text"]:focus {
+  flex: 1;
+  min-width: 0;
+  padding-inline: var(--space-2);
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+}
+
+.subject-input .subject-trigger {
+  margin: 3px;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  background: color-mix(in srgb, var(--subject-color, var(--color-border)) 36%, transparent);
+  border: 1px solid color-mix(in srgb, var(--subject-color, var(--color-border)) 70%, transparent);
+}
+
+.subject-input .menu-panel {
+  min-width: 100%;
+}
+
+.subject-input .menu-item {
+  width: 100%;
+  justify-content: flex-start;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.subject-input button[data-subject-kind]::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--subject-color) 64%, white);
+}
+
 .team-control,
 .team-add {
   display: flex;

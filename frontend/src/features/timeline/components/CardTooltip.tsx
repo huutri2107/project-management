@@ -1,4 +1,6 @@
 import type { Submission } from '../../submissions'
+import { TeamLabel } from './TeamLabel'
+import { displaySubject } from '../../submissions/subjectTypes'
 import { StatusBadge } from '../../../shared/components/StatusBadge'
 
 export interface Tip {
@@ -24,9 +26,9 @@ export function CardTooltip({ tip }: { tip: Tip }) {
         top: anchor.bottom + 8,
       }}
     >
-      {subject && <p className="tl-tip-subject">{subject}</p>}
+      {subject && <p className="tl-tip-subject">{displaySubject(subject)}</p>}
       <p className="tl-tip-team">
-        {team_name || 'No team'}
+        {team_name ? <TeamLabel submission={submission} /> : 'No team'}
       </p>
       <p><StatusBadge status={status} withLabel /></p>
     </div>

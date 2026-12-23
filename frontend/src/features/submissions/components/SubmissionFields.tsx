@@ -15,6 +15,7 @@ import {
 } from '../../../shared/lib/codes'
 import type { IndexMode } from '../api/submissions'
 import { ChoiceGroup } from './ChoiceGroup'
+import { SubjectField } from './SubjectField'
 
 const INDEX_MODES: Record<IndexMode, CodeMeaning> = {
   numeric: { label: 'Numeric', note: '0 → 1 → 2 → 3' },
@@ -126,16 +127,7 @@ export function SubmissionFields({
         />
       )}
 
-      <label className="field">
-        <span>Subject</span>
-        <input
-          type="text"
-          maxLength={200}
-          value={fields.subject}
-          onChange={(event) => onChange({ ...fields, subject: event.target.value })}
-          placeholder="Enter a subject"
-        />
-      </label>
+      <SubjectField value={fields.subject} onChange={subject => onChange({ ...fields, subject })} />
 
       <div className="field">
         <span>Assigned teams</span>

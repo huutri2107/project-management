@@ -9,7 +9,7 @@ import {
 import { useAsync } from '../../../shared/hooks/useAsync'
 import { useHotkey } from '../../../shared/hooks/useHotkey'
 import { todayIso } from '../../../shared/lib/dates'
-import { listSubmissions, type Submission, type SubmissionDetail } from '../api/submissions'
+import { listSubmissions, listTeams, type Submission, type SubmissionDetail } from '../api/submissions'
 import { SubmissionDrawer } from './SubmissionDrawer'
 import { SubmissionForm } from './SubmissionForm'
 
@@ -23,6 +23,14 @@ export function useSubmissionWorkspace() {
     Promise.all([listProjects(signal), listSubmissions(signal)]),
   )
   const [projects, submissions] = useMemo(() => data ?? [[], []], [data])
+  // Refresh the directory when a newly created team first appears on a submission.
+  const latestTeam = useMemo(() => submissions.reduce(
+    (max, submission) => Math.max(max, ...submission.team_ids), 0,
+  ), [submissions])
+  const { data: teams } = useAsync(
+    signal => projects.length ? listTeams(signal) : Promise.resolve([]),
+    [projects.length > 0, latestTeam],
+  )
   const { filter, setFilter } = useProjectFilter(projects)
   // Chuỗi ổn định để useMemo không chạy lại khi bộ lọc không đổi
   const filterKey = filter.join('\n')
@@ -111,6 +119,7 @@ export function useSubmissionWorkspace() {
     error,
     reload,
     refreshSubmissions,
+    teams,
     projects,
     submissions,
     /** Các lần gửi khớp bộ lọc dự án */

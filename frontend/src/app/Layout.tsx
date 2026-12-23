@@ -37,7 +37,7 @@ export function Layout() {
             <Icon name="send" />
             <span>Submissions</span>
           </NavLink>
-          <NavLink to="/timeline" aria-label="Timeline" title="Timeline">
+          <NavLink to="/timeline" state={{ resetTimeline: true }} aria-label="Timeline" title="Timeline">
             <Icon name="timeline" />
             <span>Timeline</span>
           </NavLink>

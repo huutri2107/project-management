@@ -2,6 +2,7 @@ import { formatDate, monthName, toDay, weekdayShort } from '../../../shared/lib/
 import { StatusBadge } from '../../../shared/components/StatusBadge'
 import { plural } from '../../../shared/lib/text'
 import type { Submission } from '../api/submissions'
+import { displaySubject } from '../subjectTypes'
 import { ExcelButton } from './ExcelButton'
 import { PdfButton } from './PdfButton'
 import { CollectingHoursActions } from './CollectingHoursActions'
@@ -71,7 +72,7 @@ export function SubmissionTable({ submissions, selectedId, onOpen, onUploadCompl
                     </button>
                   </td>
                   <td className="submission-table-subject">
-                    {submission.subject.trim() || <span className="muted">—</span>}
+                    {displaySubject(submission.subject).trim() || <span className="muted">—</span>}
                   </td>
                   <td className="nowrap">
                     <StatusBadge status={submission.status} />

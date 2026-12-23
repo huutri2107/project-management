@@ -1,5 +1,6 @@
 import { memo } from 'react'
 
+import { ProjectSiteIcon } from '../../../shared/components/ProjectSiteIcon'
 import { formatDate, fromDay, isoWeekNumber, weekday, weekdayShort } from '../../../shared/lib/dates'
 import { monthSegments, type Zoom } from './layout'
 
@@ -57,7 +58,10 @@ export const TimelineHeader = memo(function TimelineHeader(props: Props) {
 
   return (
     <div className="tl-header">
-      <div className="tl-label">Project</div>
+      <div className="tl-label">
+        <ProjectSiteIcon className="tl-project-icon" />
+        Project
+      </div>
       <div style={{ width: count * dayWidth }}>
         <div className="tl-months">
           {monthSegments(first, count).map((month) => (

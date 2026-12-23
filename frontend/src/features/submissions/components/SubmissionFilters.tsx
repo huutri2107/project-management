@@ -1,6 +1,5 @@
-import { useAsync } from '../../../shared/hooks/useAsync'
 import type { Status } from '../../../shared/lib/codes'
-import { listTeams, type Submission } from '../api/submissions'
+import type { Submission, Team } from '../api/submissions'
 
 export interface SubmissionFilterValues {
   dateFrom: string
@@ -35,13 +34,13 @@ export function filterSubmissions(
 }
 
 interface Props {
+  teams?: Team[]
   filters: SubmissionFilterValues
   onChange: (filters: SubmissionFilterValues) => void
   className?: string
 }
 
-export function SubmissionFilters({ filters, onChange, className }: Props) {
-  const teams = useAsync((signal) => listTeams(signal), [])
+export function SubmissionFilters({ filters, onChange, className, teams = [] }: Props) {
   const update = (values: Partial<SubmissionFilterValues>) =>
     onChange({ ...filters, ...values })
   const active = Object.values(filters).some(Boolean)
@@ -76,7 +75,7 @@ export function SubmissionFilters({ filters, onChange, className }: Props) {
         <span>Team</span>
         <select value={filters.teamId} onChange={(event) => update({ teamId: event.target.value })}>
           <option value="">All teams</option>
-          {(teams.data ?? []).map((team) => (
+          {teams.map((team) => (
             <option key={team.team_id} value={team.team_id}>{team.team_name}</option>
           ))}
         </select>

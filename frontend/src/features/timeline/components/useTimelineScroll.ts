@@ -7,6 +7,7 @@ import {
   type Ref,
   type UIEvent,
 } from 'react'
+import { useLocation } from 'react-router'
 
 import { toDay } from '../../../shared/lib/dates'
 import { ZOOMS, type Zoom } from './layout'
@@ -40,10 +41,15 @@ export function useTimelineScroll(
   const { days, minDayWidth } = ZOOMS[zoom]
   const dayWidth = Math.max(minDayWidth, Math.floor(viewWidth / days))
 
-  /** Ngày đang ở giữa màn hình */
+  // Bấm lại Timeline trên thanh bên cũng đưa lịch về vị trí mặc định.
+  const { key, state } = useLocation()
+  const resetKey = state?.resetTimeline ? key : undefined
+  const todayDay = toDay(today)
+  const defaultLeft = (todayDay - 2 - first) * dayWidth
+  /** Ngày ở giữa khi đã cuộn, để trống nếu đang bám theo cột mặc định. */
   const center = useRef<number>(undefined)
   const jumped = useRef(false)
-  const shown = useRef({ zoom, days: 0 })
+  const shown = useRef({ zoom, days: 0, resetKey })
 
   useLayoutEffect(() => {
     const element = scroller.current!
@@ -56,26 +62,24 @@ export function useTimelineScroll(
   useLayoutEffect(() => {
     if (!viewWidth) return
     const visible = viewWidth / dayWidth
-    // Hôm nay nằm khoảng 70% bề ngang, vì lịch sử ở bên trái
-    const aroundToday = toDay(today) - visible * 0.2
 
     if (initialDate && !jumped.current) {
       // Mở từ link tới một lần gửi (ngày chỉ biết khi tải xong dữ liệu): để mốc ở bên trái
       // cho ngăn kéo chi tiết không che
       center.current = toDay(initialDate) + visible * 0.25
       jumped.current = true
-    } else if (center.current === undefined) {
-      center.current = aroundToday
     } else if (
-      shown.current.zoom !== zoom &&
-      Math.abs(toDay(today) - center.current) < shown.current.days / 2
+      (resetKey && resetKey !== shown.current.resetKey) ||
+      (shown.current.zoom !== zoom && center.current !== undefined &&
+        Math.abs(todayDay - center.current) < shown.current.days / 2)
     ) {
-      // Đổi chế độ xem khi đang thấy hôm nay thì hôm nay vẫn phải nằm trong màn hình
-      center.current = aroundToday
+      center.current = undefined
     }
-    shown.current = { zoom, days: visible }
-    scroller.current!.scrollLeft = (center.current - first + 0.5) * dayWidth - viewWidth / 2
-  }, [viewWidth, dayWidth, first, today, initialDate, zoom])
+    shown.current = { zoom, days: visible, resetKey }
+    scroller.current!.scrollLeft = center.current === undefined
+      ? defaultLeft
+      : (center.current - first + 0.5) * dayWidth - viewWidth / 2
+  }, [viewWidth, dayWidth, first, todayDay, defaultLeft, initialDate, zoom, resetKey])
 
   useImperativeHandle(
     ref,
@@ -108,7 +112,10 @@ export function useTimelineScroll(
   }, [])
 
   function onScroll(event: UIEvent<HTMLDivElement>) {
-    center.current = first - 0.5 + (event.currentTarget.scrollLeft + viewWidth / 2) / dayWidth
+    const { scrollLeft } = event.currentTarget
+    center.current = Math.abs(scrollLeft - defaultLeft) < 1
+      ? undefined
+      : first - 0.5 + (scrollLeft + viewWidth / 2) / dayWidth
   }
 
   return { scroller, viewWidth, labelWidth, dayWidth, onScroll }
