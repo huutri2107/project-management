@@ -12,6 +12,7 @@ import { todayIso } from '../../../shared/lib/dates'
 import { listSubmissions, listTeams, type Submission, type SubmissionDetail } from '../api/submissions'
 import { SubmissionDrawer } from './SubmissionDrawer'
 import { SubmissionForm } from './SubmissionForm'
+import { useTeamsNotify } from './TeamsNotify'
 
 /**
  * Phần chung của các trang xem lần gửi (Lần gửi, Timeline): dữ liệu, bộ lọc dự án,
@@ -57,6 +58,7 @@ export function useSubmissionWorkspace() {
   /** Ngày và dự án của form tạo lần gửi; undefined là form đang đóng */
   const [creating, setCreating] = useState<{ date: string; projectId?: string }>()
   const [created, setCreated] = useState<SubmissionDetail>()
+  const notifications = useTeamsNotify()
 
   function create(date = todayIso(), projectId = filter.length === 1 ? filter[0] : undefined) {
     setCreating({ date, projectId })
@@ -105,6 +107,7 @@ export function useSubmissionWorkspace() {
           key={selectedId}
           projects={projects}
           id={selectedId}
+          notifications={notifications}
           onDeleted={handleDeleted}
           justCreated={selectedId === created?.submission_id}
           onClose={() => select(undefined)}

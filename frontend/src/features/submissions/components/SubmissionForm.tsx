@@ -14,7 +14,7 @@ import { DrawingPicker } from './DrawingPicker'
 import { ProjectChooser } from './ProjectChooser'
 import { SelectionSummary } from './SelectionSummary'
 import { useDrawingTeams } from './useDrawingTeams'
-import { isValidDate, SubmissionFields, SubmissionNote, type Fields } from './SubmissionFields'
+import { isValidDate, SubmissionFields, SubmissionNote, useSubmissionNotes, type Fields } from './SubmissionFields'
 import { useNextIndex } from './useNextIndex'
 import { useSaveSubmission } from './useSaveSubmission'
 import { DEFAULT_SUBJECT } from '../subjectTypes'
@@ -49,7 +49,7 @@ export function SubmissionForm(props: Props) {
     overtime_hours: null,
     team_ids: [],
   })
-  const [note, setNote] = useState('')
+  const notes = useSubmissionNotes()
   const [selected, setSelected] = useState<Set<number>>(new Set())
   /** Báº£n váº½ Ä‘Ã£ chá»n vÃ  Ä‘Æ°á»£c Ä‘Ã¡nh dáº¥u Ä‘Ã£ sá»­a. Máº·c Ä‘á»‹nh khÃ´ng cÃ³: gá»­i láº¡i thÃ¬ giá»¯ nguyÃªn index */
   const [revised, setRevised] = useState<Set<number>>(new Set())
@@ -114,7 +114,7 @@ export function SubmissionForm(props: Props) {
         ...fields,
         subject: fields.subject.trimEnd(),
         drawing_teams: assignments.data,
-        note,
+        ...notes.data,
         format: 'S',
         drawing_ids: drawingIds,
         revised_ids: drawingIds.filter((id) => revised.has(id)),
@@ -123,7 +123,7 @@ export function SubmissionForm(props: Props) {
 
   function close() {
     if (saving) return
-    if ((!selected.size && !note.trim()) || window.confirm('Discard this submission?')) onClose()
+    if ((!selected.size && !notes.changed) || window.confirm('Discard this submission?')) onClose()
   }
 
   function handleKeyDown(event: KeyboardEvent<Element>) {
@@ -235,7 +235,7 @@ export function SubmissionForm(props: Props) {
                 onChange={select}
               />
             )}
-            <SubmissionNote value={note} onChange={setNote} disabled={saving} />
+            <SubmissionNote notes={notes} disabled={saving} />
           </div>
           <ResizeHandle
             label="Resize settings column"

@@ -6,6 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Path, Query
 
+from app.core import teams_chat
 from app.core.accounts import SignedIn
 from app.core.db import DbConnection, DbId
 from app.submissions.undo import TimelineAction, undo
@@ -63,6 +64,24 @@ def list_all_submissions(
 @router.get("/submissions/{submission_id}", response_model=SubmissionDetail)
 def get_submission(submission_id: Annotated[DbId, Path()], conn: DbConnection) -> dict[str, Any]:
     return service.get_submission(conn, submission_id)
+
+
+@router.get("/submissions/{submission_id}/teams-notify/{chat_id}")
+def teams_message(
+    submission_id: Annotated[DbId, Path()], chat_id: UUID, user: SignedIn, conn: DbConnection
+) -> dict:
+    submission = service.get_submission(conn, submission_id)
+    key = teams_chat.project_key(conn, user.user_id, submission["project_id"])
+    return teams_chat.details(key, chat_id, submission)
+
+
+@router.post("/submissions/{submission_id}/teams-notify/{chat_id}", status_code=204)
+def notify_teams(
+    submission_id: Annotated[DbId, Path()], chat_id: UUID, user: SignedIn, conn: DbConnection,
+    change: teams_chat.MessageAction | teams_chat.TrackAction | None = None,
+) -> None:
+    submission = service.get_submission(conn, submission_id)
+    teams_chat.notify(teams_chat.project_key(conn, user.user_id, submission["project_id"]), chat_id, submission, change)
 
 
 @router.patch("/submissions/{submission_id}/duration", response_model=Submission)

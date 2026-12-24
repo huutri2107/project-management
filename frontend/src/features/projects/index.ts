@@ -7,6 +7,7 @@ export {
   deleteSection,
   restorePlanliste,
   getProject,
+  getProjectChat,
   listProjects,
   moveDrawing,
   updateDrawing,

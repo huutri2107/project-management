@@ -20,9 +20,11 @@ import { ConfirmDelete } from './ConfirmDelete'
 import { PrintPanel } from './PrintPanel'
 import { SubmissionDetails } from './SubmissionDetails'
 import { SubmissionEditForm } from './SubmissionEditForm'
+import { TeamsNotify, type useTeamsNotify } from './TeamsNotify'
 
 interface Props {
   projects: Project[]
+  notifications: ReturnType<typeof useTeamsNotify>
   id: number
   /** Vá»«a táº¡o xong: bÃ¡o Ä‘Ã£ lÆ°u */
   justCreated?: boolean
@@ -32,7 +34,7 @@ interface Props {
 }
 
 /** Chi tiết submission, bao gồm chế độ chỉ xem cho lần gửi đã khóa. */
-export function SubmissionDrawer({ projects, id, justCreated, onDeleted, onClose }: Props) {
+export function SubmissionDrawer({ projects, id, justCreated, onDeleted, onClose, notifications }: Props) {
   const perform = useContext(SubmissionActionContext)
   const { data, error, reload } = useAsync((signal) => getSubmission(id, signal), [id])
   const { isLocked } = useSubmissionLock()
@@ -114,7 +116,12 @@ export function SubmissionDrawer({ projects, id, justCreated, onDeleted, onClose
             {editSaving ? 'Saving…' : 'Save changes'}
           </button>
         </div>
-      ) : footer}
+      ) : data && (
+        <>
+          {!deleting && <TeamsNotify submission={data} notifications={notifications} />}
+          {footer}
+        </>
+      )}
     >
       {error && <ErrorMessage error={error} onRetry={reload} />}
       {editing && locked && <p role="status">This submission is now locked. Unlock it on Timeline to save changes.</p>}
@@ -124,7 +131,7 @@ export function SubmissionDrawer({ projects, id, justCreated, onDeleted, onClose
           {justCreated && !editing && (
             <div className="callout success saved-banner" role="status">
               <Icon name="check" />
-              <span>Submission saved. You can print the PDF now.</span>
+              <span>Submission saved.</span>
             </div>
           )}
           {editing ? (

@@ -404,6 +404,90 @@ form.account-card header {
   padding-block: 0;
 }
 
+.teams-template {
+  grid-column: 1 / -1;
+}
+
+.teams-template header, .template-fields, .template-editor .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.teams-template header > div {
+  flex: 1 1 15rem;
+}
+
+.template-fields {
+  align-items: center;
+}
+
+.template-fields strong {
+  width: 6rem;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.template-editor {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.template-editor textarea {
+  width: 100%;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.template-editor .actions button:first-child {
+  margin-right: auto;
+}
+
+.template-mentions {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.template-mentions > button {
+  justify-self: start;
+}
+
+.mention-person, .mention-teams, .mention-teams label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mention-person {
+  border-top: 1px solid var(--color-border);
+  padding-block: var(--space-3);
+}
+
+.mention-person > input {
+  min-width: 0;
+  flex: 1 1 10rem;
+}
+
+.mention-person > input[type="email"] {
+  flex: 2 1 17rem;
+}
+
+.mention-teams {
+  flex-basis: 100%;
+  column-gap: var(--space-4);
+}
+
+.mention-teams label {
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+
 .account-directory header {
   gap: var(--space-3);
   padding-block: 1.4rem;

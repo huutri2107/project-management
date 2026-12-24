@@ -101,6 +101,37 @@ def initialize_accounts() -> None:
                 expires_at timestamptz NOT NULL
             );
             CREATE INDEX IF NOT EXISTS pm_sessions_user_idx ON pm_auth.sessions (user_id);
+            CREATE TABLE IF NOT EXISTS pm_auth.project_chats (
+                user_id uuid NOT NULL REFERENCES pm_auth.users ON DELETE CASCADE,
+                project_id text NOT NULL,
+                project_created_at timestamptz NOT NULL,
+                chat_id uuid NOT NULL,
+                chat_name text NOT NULL,
+                webhook text NOT NULL,
+                last_attempt timestamptz,
+                accepted boolean,
+                PRIMARY KEY (user_id, project_id)
+            );
+            CREATE TABLE IF NOT EXISTS pm_auth.teams_templates (
+                user_id uuid PRIMARY KEY REFERENCES pm_auth.users ON DELETE CASCADE,
+                template text NOT NULL
+            );
+            ALTER TABLE pm_auth.teams_templates
+                ADD COLUMN IF NOT EXISTS people jsonb NOT NULL DEFAULT '[]'::jsonb;
+            CREATE UNIQUE INDEX IF NOT EXISTS pm_chat_id ON pm_auth.project_chats (chat_id);
+            CREATE TABLE IF NOT EXISTS pm_auth.teams_messages (
+                chat_id uuid NOT NULL REFERENCES pm_auth.project_chats(chat_id)
+                    ON DELETE CASCADE,
+                submission_id bigint NOT NULL,
+                conversation_id text,
+                message_id text,
+                original_text text,
+                version uuid NOT NULL,
+                PRIMARY KEY (chat_id, submission_id),
+                UNIQUE (chat_id, conversation_id, message_id)
+            );
+            ALTER TABLE pm_auth.teams_messages
+                ADD COLUMN IF NOT EXISTS last_snapshot jsonb;
             CREATE TABLE IF NOT EXISTS pm_auth.pending_file_deletions (user_id uuid PRIMARY KEY);
         """)
         users = conn.execute("SELECT user_id FROM pm_auth.users WHERE NOT is_admin").fetchall()

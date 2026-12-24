@@ -10,7 +10,7 @@ import { plural } from '../../../shared/lib/text'
 import { DrawingPicker } from './DrawingPicker'
 import { SelectionSummary } from './SelectionSummary'
 import { useDrawingTeams } from './useDrawingTeams'
-import { isValidDate, SubmissionFields, SubmissionNote, type Fields } from './SubmissionFields'
+import { isValidDate, SubmissionFields, SubmissionNote, useSubmissionNotes, type Fields } from './SubmissionFields'
 import { useNextIndex } from './useNextIndex'
 
 interface Props {
@@ -29,7 +29,7 @@ export function SubmissionEditForm({
   onSave,
 }: Props) {
   const projectId = submission.project_id
-  const [note, setNote] = useState(submission.note)
+  const notes = useSubmissionNotes(submission)
   const [otherEdits, setOtherEdits] = useState(false)
   const [fields, setFields] = useState<Fields>({
     submission_date: submission.submission_date,
@@ -59,7 +59,7 @@ export function SubmissionEditForm({
   const drawingIds = [...selected].sort((a, b) => a - b)
   const assignments = useDrawingTeams(fields.team_ids, selected, submission.drawing_teams)
   const teamsChanged = fields.team_ids !== submission.team_ids || assignments.changed
-  const metadataOnly = !otherEdits && (teamsChanged || note !== submission.note)
+  const metadataOnly = !otherEdits && (teamsChanged || notes.changed)
   const preview = useNextIndex(
     projectId,
     drawingIds,
@@ -125,10 +125,10 @@ export function SubmissionEditForm({
     setError(undefined)
     try {
       const teams = { team_ids: fields.team_ids, drawing_teams: assignments.data }
-      await onSave(metadataOnly ? (teamsChanged ? { note, ...teams } : { note }) : {
+      await onSave(metadataOnly ? (teamsChanged ? { ...notes.data, ...teams } : notes.data) : {
         submission_date: fields.submission_date,
         subject: fields.subject.trimEnd(),
-        note,
+        ...notes.data,
         status: fields.status,
         additional_cost: fields.additional_cost,
         extra_charge_id: fields.extra_charge_id,
@@ -192,7 +192,7 @@ export function SubmissionEditForm({
               onChange={select}
             />
           )}
-          <SubmissionNote value={note} onChange={setNote} disabled={saving} />
+          <SubmissionNote notes={notes} disabled={saving} />
           {error && <ErrorMessage error={error} />}
         </div>
         <ResizeHandle

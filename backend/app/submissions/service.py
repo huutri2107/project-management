@@ -13,7 +13,7 @@ from app.submissions.schemas import SubmissionCreate, SubmissionDone, Submission
 
 _SUBMISSIONS = """
 SELECT s.submission_id, s.project_id, p.project_name, s.versand_nr, s.submission_date,
-       s.duration_days, s.subject, s.note, s.status, s.format, s.channel, s.additional_cost, s.overtime,
+       s.duration_days, s.subject, s.note, s.extra_notes, s.status, s.format, s.channel, s.additional_cost, s.overtime,
        s.overtime_hours,
        s.extra_charge_id,
        s.team_id, assigned.team_ids, assigned.team_name, assigned.team_names,
@@ -318,7 +318,8 @@ def update_submission(
                         "UPDATE submission_items SET assigned_team_id=%s WHERE submission_id=%s AND drawing_id=%s",
                         [(data.drawing_teams[d] if len(ids) > 1 else None, submission_id, d) for d in drawing_ids],
                     )
-            conn.execute("UPDATE submissions SET note = %s WHERE submission_id = %s", (data.note, submission_id))
+            conn.execute("UPDATE submissions SET note = %s, extra_notes = COALESCE(%s, extra_notes)"
+                         " WHERE submission_id = %s", (data.note, data.extra_notes, submission_id))
             return get_submission(conn, submission_id)
         if data.team_ids is None and conn.execute(
             "SELECT 1 FROM submission_extra_teams WHERE submission_id=%s", (submission_id,)
@@ -328,6 +329,7 @@ def update_submission(
         _set_extra_teams(conn, submission_id, ids[1:])
         conn.execute(
             "UPDATE submissions SET submission_date = %s, subject = %s, note = COALESCE(%s, note), status = %s,"
+            " extra_notes = COALESCE(%s, extra_notes),"
             " additional_cost = %s, extra_charge_id = %s, overtime = %s, overtime_hours = %s,"
             " team_id = %s WHERE submission_id = %s",
             (
@@ -335,6 +337,7 @@ def update_submission(
                 data.subject,
                 data.note,
                 data.status,
+                data.extra_notes,
                 data.additional_cost,
                 data.extra_charge_id,
                 data.overtime,
@@ -394,9 +397,9 @@ def duplicate_submission(conn: Connection, submission_id: int) -> dict[str, Any]
         source = get_submission(conn, submission_id)
         duplicate_id = conn.execute(
             "INSERT INTO submissions"
-            " (project_id, versand_nr, submission_date, duration_days, subject, note, status, format, channel,"
+            " (project_id, versand_nr, submission_date, duration_days, subject, note, extra_notes, status, format, channel,"
             " additional_cost, extra_charge_id, overtime, overtime_hours, team_id)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, FALSE, NULL, FALSE, NULL, %s)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, FALSE, NULL, FALSE, NULL, %s)"
             " RETURNING submission_id",
             (
                 source["project_id"],
@@ -405,6 +408,7 @@ def duplicate_submission(conn: Connection, submission_id: int) -> dict[str, Any]
                 source["duration_days"],
                 source["subject"],
                 source["note"],
+                source["extra_notes"],
                 source["status"],
                 source["format"],
                 source["channel"],
@@ -478,15 +482,16 @@ def create_submission(conn: Connection, project_id: str, data: SubmissionCreate)
         indexes = indexes_to_send(drawings, set(data.revised_ids), data.index_mode)
         submission_id = conn.execute(
             "INSERT INTO submissions"
-            " (project_id, versand_nr, submission_date, subject, note, status, format, channel, additional_cost,"
+            " (project_id, versand_nr, submission_date, subject, note, extra_notes, status, format, channel, additional_cost,"
             " extra_charge_id, overtime, overtime_hours, team_id)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING submission_id",
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING submission_id",
             (
                 project_id,
                 next_versand_nr(conn, project_id),
                 data.submission_date,
                 data.subject,
                 data.note,
+                data.extra_notes,
                 data.status,
                 data.format,
                 data.channel,

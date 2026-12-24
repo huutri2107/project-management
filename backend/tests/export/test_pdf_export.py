@@ -305,7 +305,8 @@ def test_company_columns_follow_original_drawings(client, project, path):
     assert template.read_bytes() == original
 
 
-def test_company_template_round_trip(sample_xlsm):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_company_template_round_trip(sample_xlsm, legacy):
     from zipfile import ZipFile
 
     from app.export.planliste_workbook import build_workbook
@@ -314,6 +315,9 @@ def test_company_template_round_trip(sample_xlsm):
     plan = read_planliste(content)
     sections = [dict(section_id=s.excel_row, name=s.name, template_name=s.name, sort_order=2*s.excel_row)
                 for s in plan.sections]
+    if legacy:
+        sections.append(dict(section_id=27, name="BUILDING AREA/NAME",
+                             template_name="BUILDING AREA/NAME", sort_order=54))
     drawings = [dict(drawing_id=d.excel_row, drawing_code=d.drawing_code, template_code=d.drawing_code,
                      drawing_name=d.drawing_name, sort_order=2*d.excel_row) for d in plan.drawings]
     drawings.append(dict(drawing_id=1000, drawing_code="ADD", drawing_name="New",
@@ -333,6 +337,8 @@ def test_company_template_round_trip(sample_xlsm):
     after = load_workbook(BytesIO(payload))["DOCUMENTLIST"]
     assert after["AV6"].value == 42
     assert after.row_dimensions[27].hidden
+    assert after["A27"].value == before["A27"].value == "BUILDING AREA/NAME"
+    assert sum(cell.value == "BUILDING AREA/NAME" for cell in after["A"]) == 1
     assert after["C124"].value == "ADD"
     assert after["AW124"].value is None
     assert after["BB124"].value == "=RIGHT(C124,4)"

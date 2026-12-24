@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import type { SubmissionDetail } from '../api/submissions'
 import { displaySubject } from '../subjectTypes'
 import { DrawingCode } from '../../../shared/components/DrawingCode'
@@ -28,12 +29,12 @@ export function SubmissionDetails({ submission }: Props) {
         <dd>{overtime ? `Yes · ${overtime_hours ? `${overtime_hours} h` : '--'}` : 'No'}</dd>
         <dt>Assigned teams</dt>
         <dd className="assigned-teams">{team_name || 'No team'}</dd>
-        {submission.note?.trim() && (
-          <>
-            <dt>Note</dt>
-            <dd className="submission-note-text">{submission.note}</dd>
-          </>
-        )}
+        {[submission.note, ...(submission.extra_notes ?? []).filter(value => value?.trim())].map((value, i) => value?.trim() && (
+          <Fragment key={i}>
+            <dt>{i ? 'Note ' + i : 'Note'}</dt>
+            <dd className="submission-note-text">{value}</dd>
+          </Fragment>
+        ))}
       </dl>
 
       <div className={hasTeams ? 'sent-heading has-teams' : 'sent-heading'}>

@@ -49,6 +49,11 @@ class Line:
 
 def _layout(content, sections, drawings, send_count):
     original = read_planliste(content)
+    # Older imports exposed hidden headings. The spacer pass already keeps
+    # these original rows, so don't add a second visible copy.
+    sections = [s for s in sections if not (
+        s["name"] == s["template_name"] and s["name"] in original.hidden_only_titles
+    )]
     boundary = max(LAST_SEND_COLUMN, FIRST_SEND_COLUMN + len(original.sends) - 1)
     extra = max(0, FIRST_SEND_COLUMN + send_count - 1 - boundary)
     codes = {d.drawing_code: d.excel_row for d in original.drawings}

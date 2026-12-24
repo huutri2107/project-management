@@ -6,6 +6,7 @@ const PATHS = {
   lock: 'M3 7h10v7H3zM5 7V5a3 3 0 0 1 6 0v2M8 10v1.5',
   key: 'M9 8.5a3.7 3.7 0 1 0-1.5-1.5L2 12.5V15h2.5v-2h2v-2zM11.5 4.5l.1.1',
   arrowRight: 'M2 8h12M9 3l5 5-5 5',
+  link: 'M6 10 10 6M5 7 3 9a3 3 0 0 0 4 4l2-2M7 5l2-2a3 3 0 0 1 4 4l-2 2',
   account: 'M11 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM2.5 14a5.5 4 0 0 1 11 0Z',
   logout: 'M7 2H2v12h5M6 8h8m-3.5-3.5L14 8l-3.5 3.5',
   dashboard: 'M2 2h4.7v4.7H2zM9.3 2H14v4.7H9.3zM2 9.3h4.7V14H2zM9.3 9.3H14V14H9.3z',

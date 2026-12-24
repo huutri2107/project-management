@@ -247,14 +247,32 @@ button.pdf-button.error {
 .submission-note {
   flex: none;
   margin-top: auto;
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.note-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-text-muted);
+  font-weight: 600;
 }
 
 .submission-note textarea {
-  height: clamp(6rem, 18vh, 13rem);
+  field-sizing: content;
+  height: auto;
+  max-height: 14rem;
+  overflow-wrap: anywhere;
   min-height: 5rem;
   padding-block: var(--space-2);
   line-height: 1.5;
   resize: vertical;
+}
+
+.submission-note > .field:only-child textarea {
+  min-height: clamp(6rem, 18vh, 13rem);
 }
 
 .submission-note-text {
@@ -283,6 +301,127 @@ button.pdf-button.error {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.drawer-footer:has(.teams-message) {
+  position: relative;
+}
+
+.teams-message {
+  container: teams / inline-size;
+  flex: 1 1 10rem;
+  min-width: 0;
+  margin-right: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-text-faint);
+  overflow-wrap: anywhere;
+}
+
+.chat-notify, .teams-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chat-notify strong {
+  flex: 0 1 auto;
+  max-width: 12rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.teams-tags {
+  color: var(--color-accent);
+  overflow-wrap: anywhere;
+  max-height: 3.5rem;
+  overflow-y: auto;
+}
+
+.teams-update {
+  display: inline-flex;
+}
+
+.teams-update button:first-child:not(:only-child) {
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+}
+
+.teams-update button:last-child:not(:only-child) {
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  padding-inline: var(--space-2);
+}
+
+.teams-update button:disabled {
+  opacity: .45;
+}
+
+.teams-change-summary {
+  display: grid;
+  justify-items: start;
+  flex-basis: 100%;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.teams-change-summary > div {
+  white-space: pre-wrap;
+  user-select: text;
+  max-height: 30dvh;
+  overflow: auto;
+  width: 100%;
+}
+
+.teams-changed {
+  color: #ff7676;
+  font-weight: 600;
+}
+
+.teams-options > small {
+  flex-basis: 100%;
+  color: var(--color-text-muted);
+}
+
+@container teams (width < 23rem) {
+  .chat-notify strong {
+    display: none;
+  }
+}
+
+.teams-options {
+  position: absolute;
+  bottom: 100%;
+  inset-inline: var(--space-5);
+  max-height: 65dvh;
+  overflow-y: auto;
+  z-index: 1;
+  color: var(--color-text);
+  box-shadow: var(--shadow-lg);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+}
+
+.teams-message [role="status"] {
+  color: var(--status-f-text);
+}
+
+.chat-notify button {
+  flex: none;
+  border-color: var(--color-accent-line);
+  background: var(--color-bg-active);
+  color: var(--color-text);
+}
+
+.teams-message [role="alert"] {
+  display: block;
+  color: var(--color-danger);
 }
 
 [data-subject-kind="new-plans"] { --subject-color: #7946bc; }

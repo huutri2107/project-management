@@ -30,6 +30,7 @@ export interface Team {
 
 export interface SubmissionDetail extends Submission {
   note: string
+  extra_notes: (string | null)[]
   team_names: Record<number, string>
   drawing_teams: Record<number, number>
   drawings: (Drawing & { revision_index: string })[]
@@ -46,6 +47,7 @@ export interface NewSubmission {
   submission_date: string
   subject: string
   note: string
+  extra_notes: (string | null)[]
   status: Status
   format: Format
   channel: Channel
@@ -62,7 +64,7 @@ export interface NewSubmission {
 }
 
 export type SubmissionUpdate = Omit<NewSubmission, 'format' | 'channel'>
-  | (Pick<NewSubmission, 'note'> & Partial<Pick<NewSubmission, 'team_ids' | 'drawing_teams'>>)
+  | (Pick<NewSubmission, 'note' | 'extra_notes'> & Partial<Pick<NewSubmission, 'team_ids' | 'drawing_teams'>>)
 
 export type IndexMode = 'numeric' | 'alphabetic'
 
@@ -82,6 +84,31 @@ export interface NextIndexPreview {
 /** Các lần gửi của mọi dự án, theo ngày. */
 export function listSubmissions(signal?: AbortSignal): Promise<Submission[]> {
   return apiFetch<Submission[]>('/submissions', { signal })
+}
+
+export interface TeamsMessage {
+  mentions: string
+  update_mentions: string
+  changes: string | null
+  update_parts: { text: string; changed: boolean }[]
+  share_note: boolean
+  version: string | null
+}
+
+export type TeamsAction =
+  | { operation: 'update'; version: string; text: string }
+  | { operation: 'track'; version: string }
+
+function teamsPath(id: number, chatId: string) {
+  return `/submissions/${id}/teams-notify/${encodeURIComponent(chatId)}`
+}
+
+export function getTeamsMessage(id: number, chatId: string, signal: AbortSignal) {
+  return apiFetch<TeamsMessage>(teamsPath(id, chatId), { signal })
+}
+
+export function notifyTeams(id: number, chatId: string, change?: TeamsAction) {
+  return apiFetch<void>(teamsPath(id, chatId), { method: 'POST', json: change })
 }
 
 export function listTeams(signal?: AbortSignal): Promise<Team[]> {

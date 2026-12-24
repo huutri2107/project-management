@@ -1,6 +1,30 @@
 import { apiDownload, apiFetch } from '../../../shared/api/client'
 import type { Status } from '../../../shared/lib/codes'
 
+export interface ProjectChat {
+  chat_id: string
+  chat_name: string
+  last_attempt: string | null
+  accepted: boolean | null
+}
+
+function chatPath(projectId: string) {
+  return `/projects/${encodeURIComponent(projectId)}/teams-chat`
+}
+
+export function getProjectChat(projectId: string, signal?: AbortSignal) {
+  // Bound the wait for optional chat settings.
+  const timeout = AbortSignal.timeout(8000)
+  return apiFetch<ProjectChat | null>(chatPath(projectId), {
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  })
+}
+
+export function setProjectChat(projectId: string, chat: { name: string; webhook: string } | null) {
+  return apiFetch<ProjectChat | void>(chatPath(projectId),
+    chat ? { method: 'PUT', json: chat } : { method: 'DELETE' })
+}
+
 export interface SubmissionRef {
   submission_id: number
   versand_nr: number

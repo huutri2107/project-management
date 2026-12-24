@@ -11,6 +11,8 @@ from fastapi import APIRouter, Form, HTTPException, Path, Query, UploadFile
 from pydantic import TypeAdapter, ValidationError
 
 from app.core.db import DbConnection, DbId
+from app.core.accounts import SignedIn
+from app.core.teams_chat import cleanup_chat, project_key
 from app.projects import service
 from app.projects.drawing_update import update_register
 from app.projects.planliste import Planliste, PlanlisteError, read_planliste
@@ -60,8 +62,10 @@ def set_estimate(project_id: str, data: EstimatedPlanliste, conn: DbConnection) 
 
 
 @router.delete("/projects/{project_id}", status_code=204, tags=["projects"])
-def remove_project(project_id: str, conn: DbConnection) -> None:
+def remove_project(project_id: str, conn: DbConnection, user: SignedIn) -> None:
+    key = project_key(conn, user.user_id, project_id)
     delete_project(conn, project_id)
+    cleanup_chat(key)
 
 
 @router.get("/drawings", response_model=list[DrawingListItem], tags=["projects"])

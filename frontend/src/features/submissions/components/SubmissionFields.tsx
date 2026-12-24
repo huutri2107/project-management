@@ -22,22 +22,54 @@ const INDEX_MODES: Record<IndexMode, CodeMeaning> = {
   alphabetic: { label: 'Alphabetic', note: '0 → a → b → c' },
 }
 
-export function SubmissionNote({ value, onChange, disabled }: {
-  value: string
-  onChange: (value: string) => void
+type Notes = { note: string; extra_notes: (string | null)[] }
+
+export function useSubmissionNotes(initial?: Notes) {
+  const [note, setNote] = useState(initial?.note ?? '')
+  const [extra, setExtra] = useState(initial?.extra_notes ?? [])
+  const saved = initial?.extra_notes ?? []
+  const extra_notes = extra.map(value => value?.trim() ? value : null)
+  while (extra_notes.length > saved.length && extra_notes.at(-1) === null) extra_notes.pop()
+  const changed = note !== (initial?.note ?? '') ||
+    extra_notes.some((value, i) => value !== saved[i])
+  return { note, setNote, extra, setExtra, changed, data: { note, extra_notes } }
+}
+
+export function SubmissionNote({ notes, disabled }: {
+  notes: ReturnType<typeof useSubmissionNotes>
   disabled: boolean
 }) {
+  const { note, setNote, extra, setExtra } = notes
+  function update(index: number, value: string | null) {
+    setExtra(items => items.map((item, i) => i === index ? value : item))
+  }
   return (
-    <label className="field submission-note">
-      <span>Note</span>
-      <textarea
-        rows={6}
-        placeholder="Add a note (optional)"
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </label>
+    <div className="submission-note">
+      {[note, ...extra].flatMap((value, slot) => value === null ? [] : [{ value, slot }]).map(({ value, slot }, number) => {
+        const label = number ? 'Note ' + number : 'Note'
+        return (
+          <div key={slot} className="field">
+            <div className="note-toolbar">
+              <span>{label}</span>
+              {slot === 0 ? (
+                <button type="button" className="small ghost" disabled={disabled}
+                  onClick={() => setExtra(items => [...items, ''])}>
+                  <Icon name="plus" /> Add note
+                </button>
+              ) : (
+                <button type="button" className="small ghost" disabled={disabled}
+                  aria-label={'Remove ' + label} title={'Remove ' + label} onClick={() => update(slot - 1, null)}>
+                  <Icon name="trash" />
+                </button>
+              )}
+            </div>
+            <textarea aria-label={label} rows={3} autoFocus={slot > 0 && value === ''}
+              placeholder="Add a note (optional)" value={value} disabled={disabled}
+              onChange={event => slot ? update(slot - 1, event.target.value) : setNote(event.target.value)} />
+          </div>
+        )
+      })}
+    </div>
   )
 }
 

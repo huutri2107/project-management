@@ -61,6 +61,7 @@ class SubmissionDrawing(Drawing):
 
 class SubmissionDetail(Submission):
     note: str
+    extra_notes: list[str | None]
     drawing_teams: dict[int, int]
     team_names: dict[int, str]
     drawings: list[SubmissionDrawing]
@@ -100,6 +101,7 @@ class SubmissionCreate(TeamAssignments):
     submission_date: Annotated[date, Field(ge=date(2000, 1, 1), le=date(2099, 12, 31))]
     subject: Annotated[str, Field(max_length=200)] = ""
     note: str = ""
+    extra_notes: list[str | None] = []
     status: Status
     format: Format
     channel: Channel
@@ -141,6 +143,7 @@ class SubmissionNoteUpdate(TeamAssignments):
     model_config = ConfigDict(extra="forbid")
 
     note: str
+    extra_notes: list[str | None] | None = None
 
 
 class SubmissionUpdate(TeamAssignments):
@@ -149,6 +152,7 @@ class SubmissionUpdate(TeamAssignments):
     submission_date: Annotated[date, Field(ge=date(2000, 1, 1), le=date(2099, 12, 31))]
     subject: Annotated[str, Field(max_length=200)] = ""
     note: str | None = None
+    extra_notes: list[str | None] | None = None
     status: Status
     additional_cost: bool = False
     extra_charge_id: Annotated[str, Field(min_length=1, max_length=100)] | None = None

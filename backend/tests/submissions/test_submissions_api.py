@@ -241,6 +241,7 @@ def test_create_returns_and_stores_the_submission(
         "duration_days": 1,
         "subject": "",
         "note": "",
+        "extra_notes": [],
         "status": "F",
         "format": "H",
         "channel": "P",
@@ -313,7 +314,7 @@ def test_assign_teams_to_imported_drawings(client, conn, drawings):
 
 def test_submission_note(client, conn, drawings):
     note = "Chờ xác nhận 21/12\nKiểm tra bản vẽ A/B"
-    created = create(client, drawings[:1], note=note)
+    created = create(client, drawings[:1], note=note, extra_notes=["First", None, "Third"])
     assert created["note"] == note
     sid = created["submission_id"]
     path = f"/api/submissions/{sid}"
@@ -322,9 +323,13 @@ def test_submission_note(client, conn, drawings):
     after = client.patch(path, json={"note": "Đã xác nhận"}).json()
     assert after == {**before, "note": "Đã xác nhận"}
     assert client.get(path).json() == after
-    assert client.post(path + "/duplicate").json()["note"] == after["note"]
+    duplicate = client.post(path + "/duplicate").json()
+    assert duplicate["note"] == after["note"]
+    assert duplicate["extra_notes"] == ["First", None, "Third"]
     edit = dict(submission_date=created["submission_date"], status="F", drawing_ids=drawings)
     assert client.patch(path, json=edit).json()["note"] == after["note"]
+    assert client.get(path).json()["extra_notes"] == duplicate["extra_notes"]
+    assert client.patch(path, json=dict(edit, extra_notes=[])).json()["extra_notes"] == []
     assert client.patch(path, json=dict(edit, note=note)).json()["note"] == note
     assert client.patch(path, json={"note": ""}).json()["note"] == ""
     assert client.get(path).json()["note"] == ""

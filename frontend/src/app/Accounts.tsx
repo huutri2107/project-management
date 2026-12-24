@@ -9,6 +9,7 @@ import { ProjectSiteIcon } from '../shared/components/ProjectSiteIcon'
 import { useAsync } from '../shared/hooks/useAsync'
 import { WorkspacePrefix } from '../shared/hooks/useWorkspaceKey'
 import './accounts.css'
+import { TeamsTemplate } from './TeamsTemplate'
 
 interface User {
   username: string
@@ -398,6 +399,7 @@ export function AccountPage() {
           <button disabled={busy}><Icon name="lock" /> Change password</button>
         </form>
         {user.is_admin && <Members />}
+        <TeamsTemplate />
       </div>
     </div>
   )

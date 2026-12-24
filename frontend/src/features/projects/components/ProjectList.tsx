@@ -7,6 +7,7 @@ import { Icon } from '../../../shared/components/Icon'
 import { ProjectSiteIcon } from '../../../shared/components/ProjectSiteIcon'
 import { DeleteProjectDialog } from './DeleteProjectDialog'
 import { EstimatedPlanliste } from './EstimatedPlanliste'
+import { TeamsChat } from './TeamsChat'
 
 interface Props {
   projects: Project[]
@@ -48,6 +49,18 @@ export function ProjectList({ projects, latestSent, selectedId, onSelect, onChan
                 </small>
               )}
             </div>
+            <div className="project-header-actions">
+              <TeamsChat projectId={project.project_id} />
+              <button
+                type="button"
+                className="ghost icon-button project-delete"
+                aria-label={`Delete project ${project.project_id}`}
+                title="Delete project"
+                onClick={() => setDeleting(project)}
+              >
+                <Icon name="trash" />
+              </button>
+            </div>
             <dl>
               <div>
                 <dt><Icon name="layers" /> Drawings</dt>
@@ -78,15 +91,6 @@ export function ProjectList({ projects, latestSent, selectedId, onSelect, onChan
                 Edit Planliste
               </Link>
             </div>
-            <button
-              type="button"
-              className="ghost icon-button project-delete"
-              aria-label={`Delete project ${project.project_id}`}
-              title="Delete project"
-              onClick={() => setDeleting(project)}
-            >
-              <Icon name="trash" />
-            </button>
           </li>
         )
       })}

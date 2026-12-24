@@ -9,7 +9,20 @@ import pytest
 from openpyxl import load_workbook
 from planliste_factory import PROJECT_ID, planliste_bytes
 
-from app.projects.planliste import Item, Planliste, PlanlisteError, read_planliste
+from app.projects.planliste import Item, Planliste, PlanlisteError, read_drawing_update, read_planliste
+
+
+def test_hidden_headings_only_are_skipped_on_import_and_update():
+    book = load_workbook(BytesIO(planliste_bytes({"A27": "Hidden title"})))
+    sheet = book["DOCUMENTLIST"]
+    sheet.row_dimensions[27].hidden = True
+    sheet.row_dimensions[32].hidden = True
+    data = BytesIO()
+    book.save(data)
+    content = data.getvalue()
+    for plan in (read_planliste(content), read_drawing_update(content, PROJECT_ID)):
+        assert [s.excel_row for s in plan.sections] == [30, 33, 34]
+        assert [d.drawing_code for d in plan.drawings] == ["CODE-1", "CODE-2"]
 
 
 @pytest.fixture(scope="module")

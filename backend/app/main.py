@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import FileResponse, JSONResponse
 
-from app.core import accounts, health
+from app.core import accounts, health, teams_chat
 from app.core.config import get_settings
 from app.core.db import DatabaseUnavailable, workspace
 from app.core.migrate import run_migrations
@@ -79,13 +79,15 @@ def create_app() -> FastAPI:
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
+        if request.url.path.endswith("/teams-chat"):
+            return JSONResponse({"detail": "Check the chat name and Teams workflow URL."}, status_code=422)
         if request.url.path.startswith("/api/auth/"):
             return JSONResponse({"detail": "Check your username and password requirements."}, status_code=422)
         return await request_validation_exception_handler(request, exc)
 
     for router in (health.router, accounts.router):
         application.include_router(router, prefix="/api")
-    for router in (projects_router, submissions_router, export_router):
+    for router in (projects_router, submissions_router, export_router, teams_chat.router):
         application.include_router(router, prefix="/api", dependencies=[Depends(accounts.enter_workspace)])
 
     _mount_frontend(application)

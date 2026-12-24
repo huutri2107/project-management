@@ -13,9 +13,9 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime
 from io import BytesIO
-from types import SimpleNamespace
 
 from openpyxl import load_workbook
+from openpyxl.worksheet._reader import WorkSheetParser
 from openpyxl.utils import column_index_from_string, get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
@@ -73,7 +73,7 @@ class _ParsedSheet:
         self._cells = cells
         self.max_row = max_row
         self.max_column = max_column
-        self.row_dimensions = defaultdict(lambda: SimpleNamespace(hidden=False))
+        self.hidden_rows: set[int] = set()
 
     def __getitem__(self, reference: str) -> _CellValue:
         from openpyxl.utils.cell import coordinate_to_tuple
@@ -138,6 +138,7 @@ class Planliste:
     sends: list[Send]
     skipped_rows: list[SkippedRow]
     warnings: list[str]
+    hidden_only_titles: frozenset[str] = frozenset()
 
 
 def read_planliste(content: bytes) -> Planliste:
@@ -155,7 +156,7 @@ def read_planliste(content: bytes) -> Planliste:
     if start_date is None and _text(sheet["B4"]) is not None:
         warnings.append(f"Cell B4 (start date) is not a date ({sheet['B4'].value!r}): left empty.")
 
-    drawings, sections, skipped_rows = _read_sheet(sheet, formula_rows)
+    drawings, sections, skipped_rows, hidden_titles = _read_sheet(sheet, formula_rows)
     _check_unique_codes(drawings, errors)
     sends = _read_sends(sheet, drawings, errors, warnings)
     _warn_ignored_cells(sheet, drawings, [*sections, *skipped_rows], warnings)
@@ -172,6 +173,7 @@ def read_planliste(content: bytes) -> Planliste:
         sends=sends,
         skipped_rows=skipped_rows,
         warnings=warnings,
+        hidden_only_titles=frozenset(hidden_titles.difference(s.name for s in sections)),
     )
 
 
@@ -192,7 +194,7 @@ def read_drawing_update(content: bytes, project_id: str) -> DrawingUpdateFile:
     sheet, formulas = _open(content)
     if _text(sheet["B2"]) != project_id:
         raise PlanlisteError([f"Select the Planliste for {project_id}. Check project ID in B2."])
-    drawings, sections, _ = _read_sheet(sheet, formulas)
+    drawings, sections, _, _ = _read_sheet(sheet, formulas)
     errors = []
     _check_unique_codes(drawings, errors)
     if not drawings:
@@ -249,7 +251,6 @@ def _open(content: bytes) -> tuple[_ParsedSheet, set[int]]:
     """Stream the workbook twice; never expand its formatted blank cells into a full workbook."""
     try:
         workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
-        formulas = load_workbook(BytesIO(content), read_only=True, data_only=False)
     except Exception as exc:  # openpyxl ném nhiều loại lỗi khác nhau với file hỏng
         raise PlanlisteError(
             ["Could not read the file. Choose an Excel Planliste file (.xlsm or .xlsx)."]
@@ -281,23 +282,28 @@ def _open(content: bytes) -> tuple[_ParsedSheet, set[int]]:
             for cell in row:
                 if cell.value is not None:
                     cached_cells[(cell.row, cell.column)] = _CellValue(cell.value, cell.number_format)
-        formula_rows = {
-            row
-            for row, (value,) in enumerate(
-                formulas[SHEET_NAME].iter_rows(min_col=3, max_col=3, values_only=True), start=1
-            )
-            if isinstance(value, str) and value.startswith("=")
-        }
+        # ReadOnlyWorksheet discards row dimensions. Collect them during the
+        # formula pass without loading a second workbook or scanning a third time.
+        with worksheet._get_source() as stream:
+            parser = WorkSheetParser(stream, worksheet._shared_strings, data_only=False)
+            formula_rows = {
+                row for row, cells in parser.parse()
+                for cell in cells if cell["column"] == 3
+                and isinstance(cell["value"], str) and cell["value"].startswith("=")
+            }
     finally:
-        formulas.close()
         workbook.close()
     last_row = worksheet.max_row or max((r for r, _ in cached_cells), default=0)
-    return _ParsedSheet(cached_cells, last_row, relevant_max_column), formula_rows
+    sheet = _ParsedSheet(cached_cells, last_row, relevant_max_column)
+    sheet.hidden_rows = {int(row) for row, attrs in parser.row_dimensions.items()
+                         if attrs.get("hidden") in ("1", "true")}
+    return sheet, formula_rows
 
 
 def _read_sheet(
-    sheet: Worksheet, formula_rows: set[int]
-) -> tuple[list[Drawing], list[Section], list[SkippedRow]]:
+    sheet: _ParsedSheet, formula_rows: set[int]
+) -> tuple[list[Drawing], list[Section], list[SkippedRow], set[str]]:
+    hidden_titles: set[str] = set()
     drawings: list[Drawing] = []
     sections: list[Section] = []
     skipped: list[SkippedRow] = []
@@ -313,7 +319,10 @@ def _read_sheet(
 
         if code is None:
             # Dòng có chữ ở A, không có mã: dòng tiêu đề nhóm. Dòng ẩn trong Excel thì bỏ qua.
-            if name is None or sheet.row_dimensions[row].hidden:
+            if name is None:
+                continue
+            if row in sheet.hidden_rows:
+                hidden_titles.add(name)
                 continue
             # Tiêu đề lặp lại liền nhau (cùng tên) chỉ giữ một dòng
             if not sections or sections[-1].name != name:
@@ -326,7 +335,7 @@ def _read_sheet(
             continue
 
         drawings.append(Drawing(excel_row=row, drawing_code=code, drawing_name=name, section=section))
-    return drawings, sections, skipped
+    return drawings, sections, skipped, hidden_titles
 
 
 def _check_unique_codes(drawings: list[Drawing], errors: list[str]) -> None:
