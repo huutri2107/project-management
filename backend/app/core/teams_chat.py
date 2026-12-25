@@ -220,11 +220,15 @@ def adaptive_card(text: str, people: list[Recipient] | None = None, marker: str 
                 lines.append([])
             if piece:
                 lines[-1].append((piece, part["changed"], part["field"]))
+    after_update = False
     for pieces in lines:
         line = "".join(piece for piece, _, _ in pieces)
         if not line.strip():
             spacing = "Default"
             continue
+        if after_update and any(field == "date" for _, _, field in pieces):
+            spacing = "Medium"
+        after_update = any(field == "update" for _, _, field in pieces)
         weight = "Default" if blocks else "Bolder"
         subject_line = any(field == "subject" for _, _, field in pieces) or (
             not parts and line.lstrip().casefold().startswith("subject:")

@@ -170,7 +170,12 @@ def updated(previous: dict | None, current: dict) -> list[dict] | None:
     suffix = f"#Update {previous.get('update_number', 0) + 1:02d} !!!"
     for i, part in enumerate(parts):
         if part["field"] == "subject":
-            parts.insert(i + 1, {"text": "\n" + suffix, "field": "", "changed": True})
+            # Leave one blank line before the date, including in the HTML workflow.
+            following = parts[i + 1:]
+            next_field = next((p["field"] for p in following if p["field"]), None)
+            if next_field == "date" and following[0]["text"].count("\n") == 1:
+                suffix += "\n"
+            parts.insert(i + 1, {"text": "\n" + suffix, "field": "update", "changed": True})
             break
     else:
         parts.append({"text": "\nSubject: " + suffix, "field": "", "changed": True})

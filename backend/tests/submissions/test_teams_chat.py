@@ -595,7 +595,7 @@ def test_failed_update_keeps_snapshot_and_only_mentions_assigned_people(client, 
 def test_numbered_updates_are_per_submission_and_compare_to_last_accepted_card(client, payload, monkeypatch):
     calls = []
     monkeypatch.setattr(teams_chat, "post_card", lambda url, body: calls.append(body) or {})
-    template = "Submission #{number}\nSubject: {subject}\n{date}\n{note}"
+    template = "Submission #{number}\nSubject: {subject}\nSubmission date: {date}\n{note}"
     assert client.put("/api/teams-template", json={"template": template}).status_code == 200
     path = setup_message(client, dict(payload, subject="Revision Block A", note=""))
     sub = path.split("/teams-notify")[0]
@@ -609,11 +609,13 @@ def test_numbered_updates_are_per_submission_and_compare_to_last_accepted_card(c
             assert client.patch(sub, json={"note": "New note"}).status_code == 200
         data = client.get(path).json()
         label = f"#Update {n:02d} !!!"
-        assert f"Submission #001\nSubject: Revision Block A\n{label}" in data["changes"]
+        assert f"Submission #001\nSubject: Revision Block A\n{label}\n\nSubmission date: " in data["changes"]
         assert len(calls) == n
         action = dict(operation="update", text=data["changes"], version=data["version"])
         assert client.post(path, json=action).status_code == 204
         assert calls[-1]["operation"] == "create"
+        assert calls[0]["attachments"][0]["content"]["body"][2]["spacing"] == "None"
+        assert calls[-1]["attachments"][0]["content"]["body"][3]["spacing"] == "Medium"
         runs = [r for b in calls[-1]["attachments"][0]["content"]["body"] for r in b["inlines"]]
         assert [r["text"].strip() for r in runs if r.get("color") == "Attention"] == [label, *changes]
         assert client.get(sub).json()["subject"] == "Revision Block A"
