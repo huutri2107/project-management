@@ -81,5 +81,17 @@ export function useTimelinePositions(projectId: string, cards: Placed[], height:
     }
   }
 
-  return { track, placed, saveTop, bounds, restorePositions: () => persist(positions) }
+  function moveGroup(ids: Set<number>, dy: number) {
+    if (max <= min) return () => {}
+    const next = { ...positions }
+    for (const { submission, top } of placed) {
+      if (ids.has(submission.submission_id)) {
+        next[submission.submission_id] = Math.max(0, Math.min(1, (top + dy - min) / (max - min)))
+      }
+    }
+    persist(next)
+    return () => persist(positions)
+  }
+
+  return { track, placed, saveTop, bounds, moveGroup, restorePositions: () => persist(positions) }
 }

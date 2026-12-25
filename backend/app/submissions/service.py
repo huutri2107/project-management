@@ -128,7 +128,7 @@ def versand_nr_for_date(conn: Connection, project_id: str, submission_date: date
     ).fetchone()["nr"]
 
 
-def _renumber_submissions(conn: Connection, project_id: str, moved_id: int | None = None) -> None:
+def _renumber_submissions(conn: Connection, project_id: str, moved_id: int | list[int] | None = None) -> None:
     """Keep the saved order within a day. A rescheduled submission joins the end of its new day."""
     row = conn.execute(
         "SELECT coalesce(max(versand_nr), 0) AS max_nr, count(*) AS total"
@@ -144,11 +144,11 @@ def _renumber_submissions(conn: Connection, project_id: str, moved_id: int | Non
     )
     conn.execute(
         "WITH ranked AS ("
-        " SELECT submission_id, row_number() OVER (ORDER BY submission_date, submission_id = %s, versand_nr) AS nr"
+        " SELECT submission_id, row_number() OVER (ORDER BY submission_date, submission_id = ANY(%s::bigint[]), versand_nr) AS nr"
         " FROM submissions WHERE project_id = %s"
         ") UPDATE submissions s SET versand_nr = ranked.nr"
         " FROM ranked WHERE s.submission_id = ranked.submission_id",
-        (moved_id, project_id),
+        (moved_id if isinstance(moved_id, list) else [moved_id], project_id),
     )
 
 
@@ -272,6 +272,26 @@ def update_submission_duration(
         return conn.execute(
             f"{_SUBMISSIONS} WHERE s.submission_id = %s", (submission_id,)
         ).fetchone()
+
+
+def shift_dates(conn: Connection, shifts: dict[str, dict[int, date]], days: int):
+    with conn.transaction():
+        ids = []
+        for pid in sorted(shifts):
+            dates = shifts[pid]
+            if not _lock_project(conn, pid):
+                raise HTTPException(409, "Project no longer available.")
+            updated = conn.execute(
+                "UPDATE submissions s SET submission_date=s.submission_date+%s::integer "
+                "FROM unnest(%s::bigint[], %s::date[]) AS old(id, day) "
+                "WHERE s.project_id=%s AND s.submission_id=old.id AND s.submission_date=old.day",
+                (days, list(dates), list(dates.values()), pid),
+            )
+            if updated.rowcount != len(dates):
+                raise HTTPException(409, "Selection has changed. Refresh the timeline and try again.")
+            _renumber_submissions(conn, pid, list(dates))
+            ids.extend(dates)
+        return conn.execute(f"{_SUBMISSIONS} WHERE s.submission_id=ANY(%s)", (ids,)).fetchall()
 
 
 def update_submission_date(conn: Connection, submission_id: int, submission_date: date) -> dict[str, Any]:

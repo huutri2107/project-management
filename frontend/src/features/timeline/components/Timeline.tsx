@@ -23,6 +23,7 @@ import { TimelineMenu, type MenuTarget, type OpenTimelineMenu } from './Timeline
 import type { TimelineVisibility } from './useTimelineVisibility'
 import { TimelineHeader } from './TimelineHeader'
 import { TimelineRow } from './TimelineRow'
+import { useTimelineSelection, type MoveGroup } from './useTimelineSelection'
 import { useTimelineScroll, type TimelineHandle } from './useTimelineScroll'
 
 interface Props {
@@ -41,6 +42,7 @@ interface Props {
   /** Đang tải, lỗi, chưa có dữ liệu: nằm đè lên lưới ngày */
   notice?: ReactNode
   onOpen: (id: number) => void
+  onMoveGroup: MoveGroup
   onResizeDuration: (id: number, durationDays: number, anchor: DurationAnchor) => Promise<void>
   onMoveDate: (id: number, submissionDate: string, restorePositions: () => void) => Promise<void>
   remember: (undo: () => void, submission?: Submission) => void
@@ -65,6 +67,7 @@ export function Timeline(props: Props) {
   const [tip, setTip] = useState<Tip>()
   const todayDay = toDay(today)
   const [menu, setMenu] = useState<MenuTarget>()
+  const group = useTimelineSelection(submissions, props.visibility.hidden, dayWidth, props.onMoveGroup)
   const pan = useRef<{ pointerId: number; x: number; scrollLeft: number } | undefined>(undefined)
 
   function startPan(event: PointerEvent<HTMLDivElement>) {
@@ -102,6 +105,9 @@ export function Timeline(props: Props) {
         <div
           ref={scroller}
           className="tl-scroll"
+          onPointerDownCapture={event => {
+            if (group.start(event)) setTip(undefined)
+          }}
           onPointerDown={startPan}
           onPointerMove={movePan}
           onPointerUp={stopPan}
@@ -147,12 +153,15 @@ export function Timeline(props: Props) {
                 dayWidth={dayWidth}
                 todayDay={todayDay}
               />
+              {group.box && <div className="tl-marquee" style={group.box} />}
               {projects.map((project) => (
                 <TimelineRow
                   key={project.project_id}
                   project={project}
                   submissions={byProject.get(project.project_id) ?? []}
                   hiddenIds={props.visibility.hidden}
+                  selection={group.selection}
+                  groupRows={group.rows}
                   zoom={zoom}
                   first={first}
                   count={count}
@@ -206,11 +215,11 @@ export function Timeline(props: Props) {
                 <span key={type.id} data-subject-kind={type.id}>{type.label}</span>
               ))}
               <span className="extra"><ExtraChargesIcon />Extra charges</span>
-            <p>Ctrl+Z undoes the last change. Hold the mouse wheel and drag to pan. Right-click a blank cell to create a submission.</p>
+            <p aria-live="polite">{group.hint || 'Drag on empty space to select · Middle-drag to pan · Right-click to create · Ctrl+Z to undo'}</p>
           </>
         )}
       </footer>
-      {tip && !menu && <CardTooltip tip={tip} />}
+      {tip && !menu && !group.hint && <CardTooltip tip={tip} />}
       {menu && (
         <TimelineMenu
           target={menu}

@@ -107,11 +107,11 @@ def message_parts(current: dict, previous: dict | None = None) -> list[dict]:
     drawing_fields = [key for key in _TOKEN.findall(template) if key in DRAWING_FIELDS]
     for field in set(drawing_fields):
         tokens[field] = "\n".join(_drawing(item, before.get(key), field, mark) for key, item in after.items())
-    # Keep the team label, names and personal tags on separate lines in every card.
+    # Normalize older templates too. Keep the names inline, and tags on their own line.
+    if tokens.get("teams"):
+        template = re.sub(r"(?im)^([ \t]*Assigned teams:)[ \t]*(?:\r?\n[ \t]*)?(?=\{teams\})", r"\1 ", template)
     if tokens.get("mentions") and not tokens.get("everyone"):
         template = re.sub(r"(\{teams\})[ \t]*(?:[·•|;,–—/-][ \t]*)?(?=\{mentions\})", r"\1\n", template)
-        if tokens.get("teams"):
-            template = re.sub(r"(?im)^([ \t]*Assigned teams:)[ \t]*(?=\{teams\})", r"\1\n", template)
     lines = [_render_line(line, tokens) for line in template.splitlines()]
     body = "\n".join(line for line in lines if line is not None).strip()
     result = []
@@ -170,7 +170,7 @@ def updated(previous: dict | None, current: dict) -> list[dict] | None:
     suffix = f"#Update {previous.get('update_number', 0) + 1:02d} !!!"
     for i, part in enumerate(parts):
         if part["field"] == "subject":
-            parts.insert(i + 1, {"text": " " + suffix, "field": "", "changed": True})
+            parts.insert(i + 1, {"text": "\n" + suffix, "field": "", "changed": True})
             break
     else:
         parts.append({"text": "\nSubject: " + suffix, "field": "", "changed": True})

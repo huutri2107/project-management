@@ -1,3 +1,4 @@
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -22,6 +23,46 @@ def original(database, client):
         conn.execute("""INSERT INTO collecting_hours_files (submission_id, file_extension, original_name)
                         SELECT submission_id,'xlsx','hours.xlsx' FROM submissions WHERE versand_nr=1""")
     return state()
+
+
+def test_shift_same_project_preserves_spacing_and_order(original, client):
+    items = [dict(project_id=r["project_id"], submission_id=r["submission_id"],
+                  submission_date=str(r["submission_date"])) for r in reversed(original[0])]
+    token = str(uuid4())
+    response = client.patch("/api/timeline/shift", json=dict(days=-2, items=items),
+                            headers={"X-Timeline-Action": token})
+    assert response.status_code == 200, response.text
+    moved = state()
+    for row in moved[0]:
+        row["submission_date"] += timedelta(days=2)
+    assert moved == original
+    assert client.post("/api/timeline/undo/" + token).status_code == 204
+    assert state() == original
+
+
+def test_shift_across_projects_is_atomic_and_undoable(original, client):
+    other = planliste_bytes({"B2": "Z_OTHER"})
+    assert client.post("/api/projects/import/confirm", files={"file": ("other.xlsx", other)}).status_code == 201
+    initial = state()
+    items = [dict(project_id=r["project_id"], submission_id=r["submission_id"],
+                  submission_date=str(r["submission_date"])) for r in initial[0] if r["versand_nr"] == 1]
+    path = "/api/timeline/shift"
+    assert client.patch(path, json=dict(days=9, items=items * 2)).status_code == 422
+    stale = [items[0], {**items[1], "submission_date": "2027-01-01"}]
+    assert client.patch(path, json=dict(days=9, items=stale)).status_code == 409
+    assert state() == initial
+    tokens = []
+    for days in [30, -3]:
+        tokens.append(str(uuid4()))
+        response = client.patch(path, json=dict(days=days, items=items), headers={"X-Timeline-Action": tokens[-1]})
+        assert response.status_code == 200, response.text
+        assert all(row["versand_nr"] == 2 for row in response.json())
+        items = [{k: row[k] for k in items[0]} for row in response.json()]
+    for old, new in zip(initial[0], state()[0]):
+        assert new["submission_date"] == old["submission_date"] + timedelta(days=27 if old["versand_nr"] == 1 else 0)
+    for token in reversed(tokens):
+        assert client.post("/api/timeline/undo/" + token).status_code == 204
+    assert state() == initial
 
 
 @pytest.mark.parametrize("op", ["move", "resize", "delete", "duplicate", "edit", "create"])

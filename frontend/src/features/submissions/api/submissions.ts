@@ -155,6 +155,14 @@ export function updateSubmissionDuration(
   })
 }
 
+export function shiftSubmissions(items: Submission[], days: number, headers?: HeadersInit) {
+  return apiFetch<Submission[]>('/timeline/shift', {
+    method: 'PATCH', headers,
+    json: { days, items: items.map(({ project_id, submission_id, submission_date }) =>
+      ({ project_id, submission_id, submission_date })) },
+  })
+}
+
 export function updateSubmissionDate(id: number, submissionDate: string, headers?: HeadersInit): Promise<Submission> {
   return apiFetch<Submission>(`/submissions/${id}/date`, {
     headers,

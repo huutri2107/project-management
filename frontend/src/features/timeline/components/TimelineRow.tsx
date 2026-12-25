@@ -1,4 +1,5 @@
-import { memo, useMemo } from 'react'
+import { memo, useLayoutEffect, useMemo } from 'react'
+import type { GroupRows } from './useTimelineSelection'
 
 import { MonthlyPlanlisteExport, type Project } from '../../projects'
 import type { Submission } from '../../submissions'
@@ -13,6 +14,8 @@ interface Props {
   project: Project
   submissions: Submission[]
   hiddenIds: ReadonlySet<number>
+  selection: ReadonlySet<number>
+  groupRows: GroupRows
   zoom: Zoom
   first: number
   count: number
@@ -36,7 +39,12 @@ export const TimelineRow = memo(function TimelineRow(props: Props) {
     [submissions, first, dayWidth, zoom],
   )
   // Xếp tầng trước khi ẩn để giữ nguyên vị trí các thanh và chiều cao từng hàng.
-  const { track, placed, saveTop, bounds, restorePositions } = useTimelinePositions(project.project_id, cards, height, zoom, teamSpace)
+  const { track, placed, saveTop, bounds, moveGroup, restorePositions } = useTimelinePositions(project.project_id, cards, height, zoom, teamSpace)
+  useLayoutEffect(() => {
+    const rows = props.groupRows.current
+    rows.set(project.project_id, moveGroup)
+    return () => { rows.delete(project.project_id) }
+  }, [props.groupRows, project.project_id, moveGroup])
   const visibleCards = useMemo(
     () => placed.filter(({ submission }) => !props.hiddenIds.has(submission.submission_id)),
     [placed, props.hiddenIds],
@@ -90,7 +98,9 @@ export const TimelineRow = memo(function TimelineRow(props: Props) {
                 if (!movedDate) props.remember(restorePositions, card.submission)
                 saveTop(id, top)
               }}
-              selected={card.submission.submission_id === props.selectedId}
+              selected={card.submission.submission_id === props.selectedId ||
+                (props.selection.size === 1 && props.selection.has(card.submission.submission_id))}
+              inGroup={props.selection.size > 1 && props.selection.has(card.submission.submission_id)}
               highlight={card.submission.submission_id === props.highlightId}
               dayWidth={dayWidth}
               onOpen={props.onOpen}

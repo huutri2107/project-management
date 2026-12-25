@@ -27,9 +27,18 @@ from app.submissions.schemas import (
     SubmissionUpdate,
     Team,
     TeamCreate,
+    TimelineShift,
 )
 
 router = APIRouter(tags=["submissions"])
+
+
+@router.patch("/timeline/shift", response_model=list[Submission])
+def shift_submissions(data: TimelineShift, conn: DbConnection, action: TimelineAction):
+    dates = {}
+    for item in data.items:
+        dates.setdefault(item.project_id, {})[item.submission_id] = item.submission_date
+    return action(conn, lambda: service.shift_dates(conn, dates, data.days), shifts=dates)
 
 
 @router.post("/timeline/undo/{token}", status_code=204)

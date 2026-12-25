@@ -226,7 +226,7 @@ export function SubmissionFields({
       )}
       <fieldset className="field">
         <legend>Additional costs</legend>
-        <div className="choices">
+        <div className="choices choices-costs">
           <label>
             <input
               type="checkbox"
@@ -239,6 +239,7 @@ export function SubmissionFields({
                 })
               }
             />
+            <Icon name={fields.additional_cost ? 'check' : 'euro'} />
             <span>Extra charges</span>
           </label>
           <label>
@@ -253,6 +254,7 @@ export function SubmissionFields({
                 })
               }
             />
+            <Icon name={fields.overtime ? 'check' : 'timer'} />
             <span>Overtime</span>
           </label>
         </div>

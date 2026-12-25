@@ -29,6 +29,7 @@ interface Props {
   labelWidth?: number
   dayWidth: number
   selected: boolean
+  inGroup: boolean
   /** Vừa được tạo: nháy để dễ thấy */
   highlight: boolean
   onOpen: (id: number) => void
@@ -134,6 +135,9 @@ export function TimelineCard(props: Props) {
     <div
       ref={card}
       data-submission-id={submission_id}
+      data-min-shift={props.bounds.min - top}
+      data-max-shift={props.bounds.max - top}
+      data-busy={saving || pending ? 'true' : undefined}
       data-subject-kind={subjectType(subject)?.id}
       className={[
         'tl-card',
@@ -141,6 +145,7 @@ export function TimelineCard(props: Props) {
         isPast && 'is-past',
         locked && 'is-locked',
         selected && 'selected',
+        props.inGroup && 'in-group',
         highlight && 'highlight',
         top - props.bounds.min < 34 && 'label-below',
       ]
@@ -190,7 +195,7 @@ export function TimelineCard(props: Props) {
           <span className="tl-subject">{subject || `Submission #${versand_nr}`}</span>
         </span>
       </button>
-      {!locked && (['start', 'end'] as const).map((anchor) => (
+      {!locked && !props.inGroup && (['start', 'end'] as const).map((anchor) => (
         <span
           key={anchor}
           className={anchor === 'start' ? 'tl-resize' : 'tl-resize-left'}

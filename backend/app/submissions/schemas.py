@@ -208,6 +208,25 @@ class SubmissionDateUpdate(BaseModel):
     submission_date: Annotated[date, Field(ge=date(2000, 1, 1), le=date(2099, 12, 31))]
 
 
+class ShiftItem(SubmissionDateUpdate):
+    submission_id: DbId
+    project_id: str
+
+
+class TimelineShift(BaseModel):
+    days: Annotated[int, Field(ge=-36525, le=36525)]
+    items: Annotated[list[ShiftItem], Field(min_length=2)]
+
+    @model_validator(mode="after")
+    def validate_shift(self):
+        if not self.days or len({s.submission_id for s in self.items}) != len(self.items):
+            raise ValueError("Select distinct submissions and a different date.")
+        if any(not date(2000, 1, 1).toordinal() <= s.submission_date.toordinal() + self.days
+               <= date(2099, 12, 31).toordinal() for s in self.items):
+            raise ValueError("All dates must remain between 2000 and 2099.")
+        return self
+
+
 class NextIndex(BaseModel):
     drawing_id: int
     drawing_code: str

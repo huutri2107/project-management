@@ -659,6 +659,16 @@
 }
 
 /* The button may extend beyond the bar to fit the subject. Outline the bar only. */
+.tl-marquee {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  border: 1px solid var(--status-v-text);
+  background: var(--status-v-bg);
+  border-radius: 4px;
+}
+
+.tl-card.in-group,
 .tl-card.selected,
 .tl-card:has(> .tl-card-open:focus-visible) {
   z-index: 2;

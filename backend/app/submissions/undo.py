@@ -33,8 +33,17 @@ class Change:
     revision: dict
 
 
-# Limit memory even if users leave without undoing. A restart invalidates pending undo.
-_changes: OrderedDict[UUID, deque[Change]] = OrderedDict()
+@dataclass
+class Shift:
+    token: UUID
+    project: str
+    dates: dict
+    order: dict
+    revision: dict
+
+
+# One gesture can touch multiple projects. Keep only the dates for bulk moves.
+_changes: OrderedDict[UUID, deque[list[Change | Shift]]] = OrderedDict()
 _lock = Lock()
 
 
@@ -61,44 +70,76 @@ def _revision(conn, pid):
 
 
 def timeline_action(user: SignedIn, x_timeline_action: Annotated[UUID | None, Header()] = None):
-    def run(conn: Connection, operation: Callable, *, sid=None, project=None, creating=False):
+    def run(conn: Connection, operation: Callable, *, sid=None, project=None, creating=False, shifts=None):
         if x_timeline_action is None:
             return operation()
         with conn.transaction():
-            if project is None:
-                row = conn.execute("SELECT project_id FROM submissions WHERE submission_id=%s", (sid,)).fetchone()
-                if not row:
-                    raise service.submission_not_found(sid)
-                project = row["project_id"]
-            if not service._lock_project(conn, project):
-                raise HTTPException(409, "Project no longer available.")
-            order = _revision(conn, project)
-            before = None if creating else _read(conn, sid)
-            result = operation()
-            if creating:
-                sid = result["submission_id"]
-            change = Change(x_timeline_action, project, sid, before, order, _read(conn, sid), _revision(conn, project))
+            if shifts:
+                orders = {}
+                for pid in sorted(shifts):
+                    if not service._lock_project(conn, pid):
+                        raise HTTPException(409, "Project no longer available.")
+                    orders[pid] = _revision(conn, pid)
+                result = operation()
+                changes = [Shift(x_timeline_action, pid, shifts[pid], order, _revision(conn, pid))
+                           for pid, order in orders.items()]
+            else:
+                result, change = single(conn, operation, sid, project, creating)
+                changes = [change]
         with _lock:
-            _changes.setdefault(user.session_id, deque(maxlen=50)).append(change)
+            _changes.setdefault(user.session_id, deque(maxlen=50)).append(changes)
             _changes.move_to_end(user.session_id)
             if len(_changes) > 64:
                 _changes.popitem(last=False)
         return result
+
+    def single(conn, operation, sid, project, creating):
+        if project is None:
+            row = conn.execute("SELECT project_id FROM submissions WHERE submission_id=%s", (sid,)).fetchone()
+            if not row:
+                raise service.submission_not_found(sid)
+            project = row["project_id"]
+        if not service._lock_project(conn, project):
+            raise HTTPException(409, "Project no longer available.")
+        order = _revision(conn, project)
+        before = None if creating else _read(conn, sid)
+        result = operation()
+        if creating:
+            sid = result["submission_id"]
+        change = Change(x_timeline_action, project, sid, before, order, _read(conn, sid), _revision(conn, project))
+        return result, change
     return run
 
 
 TimelineAction = Annotated[Callable, Depends(timeline_action)]
 
 
-def _restore(conn: Connection, change: Change):
-    pid, sid, before = change.project, change.submission, change.before
+def _restore(conn: Connection, change: Change | Shift):
+    pid = change.project
     if (not service._lock_project(conn, pid) or _revision(conn, pid) != change.revision
-            or _read(conn, sid) != change.after):
+            or (isinstance(change, Change) and _read(conn, change.submission) != change.after)):
         raise HTTPException(409, "Submissions have changed. Refresh the timeline before making further changes.")
 
     # Free all previous numbers, including ties and imported numbers that had gaps.
     offset = 1 + max(n or 0 for n in change.order["numbers"] + change.revision["numbers"])
     conn.execute("UPDATE submissions SET versand_nr=versand_nr+%s WHERE project_id=%s", (offset, pid))
+    if isinstance(change, Shift):
+        conn.execute(
+            "UPDATE submissions s SET submission_date=v.day FROM unnest(%s::bigint[],%s::date[]) AS v(id,day) "
+            "WHERE s.project_id=%s AND s.submission_id=v.id",
+            (list(change.dates), list(change.dates.values()), pid),
+        )
+    else:
+        _restore_submission(conn, change)
+    conn.execute(
+        "UPDATE submissions s SET versand_nr=v.nr FROM unnest(%s::bigint[],%s::integer[]) AS v(id,nr) "
+        "WHERE s.project_id=%s AND s.submission_id=v.id",
+        (change.order["ids"], change.order["numbers"], pid),
+    )
+
+
+def _restore_submission(conn, change: Change):
+    pid, sid, before = change.project, change.submission, change.before
     if before is None:
         conn.execute("DELETE FROM submissions WHERE submission_id=%s AND project_id=%s", (sid, pid))
     else:
@@ -130,32 +171,31 @@ def _restore(conn: Connection, change: Change):
                     "INSERT INTO submission_items (submission_id,drawing_id,revision_index,assigned_team_id) "
                     "VALUES (%(submission_id)s,%(drawing_id)s,%(revision_index)s,%(assigned_team_id)s)", before.items
                 )
-    conn.execute(
-        "UPDATE submissions s SET versand_nr=v.nr FROM unnest(%s::bigint[],%s::integer[]) AS v(id,nr) "
-        "WHERE s.project_id=%s AND s.submission_id=v.id",
-        (change.order["ids"], change.order["numbers"], pid),
-    )
 
 
 def undo(conn: Connection, session_id: UUID, token: UUID):
     with _lock:
         history = _changes.get(session_id)
-        change = history[-1] if history else None
-    if not change or change.token != token:
+        changes = history[-1] if history else None
+    if not changes or changes[0].token != token:
         raise HTTPException(409, "This timeline action is no longer available to undo.")
     try:
         with conn.transaction():
-            _restore(conn, change)
-            restored = _revision(conn, change.project)
+            restored = {}
+            for change in changes:
+                _restore(conn, change)
+                restored[change.project] = _revision(conn, change.project)
     except IntegrityError:
         raise HTTPException(409, "The original project data has changed. Cannot undo this action.") from None
     with _lock:
-        if history and history[-1] is change:
+        if history and history[-1] is changes:
             history.pop()
             # Restoring a row changes its PostgreSQL version. Only reconnect the
             # preceding action if no other writer intervened between the two.
-            for previous in reversed(history):
-                if previous.project == change.project:
-                    if previous.revision == change.order:
-                        previous.revision = restored
+            orders = {change.project: change.order for change in changes}
+            for group in reversed(history):
+                for previous in group:
+                    if previous.project in orders and orders.pop(previous.project) == previous.revision:
+                        previous.revision = restored[previous.project]
+                if not orders:
                     break

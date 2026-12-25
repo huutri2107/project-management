@@ -1,7 +1,7 @@
 import { createContext } from 'react'
 import type { DatedSubmission } from './SubmissionLock'
 
-export type SubmissionAction = <T extends DatedSubmission | void>(
+export type SubmissionAction = <T extends DatedSubmission | DatedSubmission[] | void>(
   save: (headers?: HeadersInit) => Promise<T>, restoreLayout?: () => void,
 ) => Promise<T>
 

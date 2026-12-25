@@ -598,11 +598,6 @@ button.pdf-button.error {
   font-size: 0.8rem;
 }
 
-.choices-status label > span {
-  font-size: 1rem;
-  font-weight: 700;
-}
-
 .choices label:has(input:checked) {
   border-color: var(--color-accent);
   background: rgba(30, 140, 215, 0.13);
@@ -619,22 +614,85 @@ button.pdf-button.error {
   display: none;
 }
 
-.choices-status .status-choice-v:has(input:checked) {
-  border-color: #248bd2;
-  background: rgba(36, 139, 210, 0.15);
-  box-shadow: inset 0 0 0 1px rgba(36, 139, 210, 0.18);
+.choices-status {
+  padding: 3px;
+  gap: 3px;
+  background: var(--color-bg-field);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
 }
 
-.choices-status .status-choice-p:has(input:checked) {
-  border-color: #c99a2e;
-  background: rgba(201, 154, 46, 0.14);
-  box-shadow: inset 0 0 0 1px rgba(201, 154, 46, 0.17);
+.choices-status label,
+.choices-costs label {
+  --ink: var(--status-v-text);
+  --tint: var(--status-v-bg);
+  --line: var(--status-v-line);
+  flex-direction: row;
+  min-height: 1.875rem;
+  padding: 0.25rem;
+  gap: 0.45rem;
+  border-radius: 7px;
+  font-weight: 550;
 }
 
-.choices-status .status-choice-f:has(input:checked) {
-  border-color: #3ca873;
-  background: rgba(60, 168, 115, 0.14);
-  box-shadow: inset 0 0 0 1px rgba(60, 168, 115, 0.17);
+.choices-status label {
+  background: transparent;
+  border-color: transparent;
+}
+
+.choices-status label > span {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.choices-status .status-choice-p,
+.choices-costs label:last-child {
+  --ink: var(--status-p-text);
+  --tint: var(--status-p-bg);
+  --line: var(--status-p-line);
+}
+
+.choices-status .status-choice-f {
+  --ink: var(--status-f-text);
+  --tint: var(--status-f-bg);
+  --line: var(--status-f-line);
+}
+
+.choices-costs {
+  gap: 0.5rem;
+}
+
+.choices-costs label {
+  min-height: 2.25rem;
+  border-color: var(--color-border);
+  background: var(--color-bg-subtle);
+}
+
+.choices-costs .icon {
+  width: 1rem;
+  height: 1rem;
+  color: var(--ink);
+}
+
+:is(.choices-status, .choices-costs) label:hover {
+  background: var(--color-bg-hover);
+  border-color: var(--line);
+  color: var(--color-text);
+  box-shadow: none;
+}
+
+:is(.choices-status, .choices-costs) label:has(input:checked) {
+  color: var(--ink);
+  background: linear-gradient(rgb(255 255 255 / 4%), transparent), var(--tint);
+  border-color: var(--line);
+  box-shadow: inset 0 1px rgb(255 255 255 / 5%);
+}
+
+@media (pointer: coarse) {
+  .choices-status label,
+  .choices-costs label {
+    min-height: 2.75rem;
+  }
 }
 
 .choices label:has(input:focus-visible) {

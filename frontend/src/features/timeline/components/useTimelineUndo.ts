@@ -12,21 +12,21 @@ export function useTimelineUndo(reload: () => void, onError: (message?: string) 
   const { isLocked } = useSubmissionLock()
   const currentLock = useRef(isLocked)
   useLayoutEffect(() => { currentLock.current = isLocked }, [isLocked])
-  const checkLock = useCallback((submission: DatedSubmission | void) => {
-    if (submission && currentLock.current(submission)) {
+  const checkLock = useCallback((submission: DatedSubmission | DatedSubmission[] | void) => {
+    if (submission && (Array.isArray(submission) ? submission.some(currentLock.current) : currentLock.current(submission))) {
       throw new Error('Uncheck “Lock old submissions” to undo this change.')
     }
   }, [])
   const requested = useRef(0)
   const saving = useRef(false)
   const undoing = useRef(false)
-  const remember = useCallback((undo: Undo, submission?: DatedSubmission) => {
+  const remember = useCallback((undo: Undo, submission?: DatedSubmission | DatedSubmission[]) => {
     if (undoing.current) requested.current = 1
     history.current.push(submission ? () => { checkLock(submission); return undo() } : undo)
     if (history.current.length > 50) history.current.shift()
   }, [checkLock])
 
-  const perform: SubmissionAction = useCallback(async <T extends DatedSubmission | void>(
+  const perform: SubmissionAction = useCallback(async <T extends DatedSubmission | DatedSubmission[] | void>(
     save: (headers?: HeadersInit) => Promise<T>, restoreLayout?: () => void,
   ) => {
     if (saving.current || undoing.current) throw new Error('Please wait for the current change to finish.')
@@ -77,7 +77,7 @@ export function useTimelineUndo(reload: () => void, onError: (message?: string) 
           !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return
       if (event.target instanceof HTMLElement &&
           (event.target.isContentEditable || event.target.closest('input:not([type="checkbox"]), textarea, select, [role="textbox"]'))) return
-      if (document.querySelector('dialog[open], [role="dialog"], .tl-context-menu, .tl-card[data-drag]')) return
+      if (document.querySelector('dialog[open], [role="dialog"], .tl-context-menu, .tl-card[data-drag], .tl-marquee')) return
       if (!history.current.length) return
       event.preventDefault()
       if (requested.current < history.current.length) requested.current++

@@ -450,7 +450,7 @@ def test_update_posts_new_card_with_full_original_layout_and_red_changes(client,
     with connect() as db:
         db.execute("UPDATE submission_items SET revision_index='a' WHERE drawing_id=%s", (first,))
     delta = client.get(path).json()["changes"]
-    assert delta == ("A #001\n05 Jan 2030\n01 · Index a\n03 · Index 0\nRevised #Update 01 !!!\n"
+    assert delta == ("A #001\n05 Jan 2030\n01 · Index a\n03 · Index 0\nRevised\n#Update 01 !!!\n"
                      "Check <level> & section\nTeam 1\nP\nRemoved drawing: 02")
     assert "private note" not in delta
     assert client.post(path, json=action).status_code == 409  # stale or edited delta
@@ -470,7 +470,7 @@ def test_update_posts_new_card_with_full_original_layout_and_red_changes(client,
     assert client.post(path, json=action).status_code == 409
     assert client.patch(sub, json={"note": ""}).status_code == 200
     latest = client.get(path).json()
-    assert latest["changes"] == "A #001\n05 Jan 2030\n01 · Index a\n03 · Index 0\nRevised #Update 02 !!!\nTeam 1\nP\nNote removed"
+    assert latest["changes"] == "A #001\n05 Jan 2030\n01 · Index a\n03 · Index 0\nRevised\n#Update 02 !!!\nTeam 1\nP\nNote removed"
     assert [p["text"].strip() for p in latest["update_parts"] if p["changed"]] == ["#Update 02 !!!", "Note removed"]
     assert client.post(path, json=dict(operation="reply", version=latest["version"], text="Manual")).status_code == 422
     assert client.get(path).json()["changes"] == latest["changes"]
@@ -540,15 +540,17 @@ def test_mention_stays_below_teams_across_updates(client, payload, monkeypatch):
                   dict(note="New info")]:
         assert client.patch(sub, json=patch).status_code == 200
         data = client.get(path).json()
-        assert "Assigned teams:\nTeam 1 · Team 2\n@Phi Tinh\n" in data["changes"]
+        assert "Assigned teams: Team 1 · Team 2\n@Phi Tinh\n" in data["changes"]
         assert client.post(path, json=dict(operation="update", version=data["version"], text=data["changes"])).status_code == 204
     for i, card in enumerate(cards):
         assert all(run["size"] == "Medium" for run in card["body"][0]["inlines"])
-        label, names, mention = card["body"][1:4]
-        assert label["inlines"][0]["size"] == names["inlines"][0]["size"] == "Default"
-        assert label["inlines"][0]["text"] == "Assigned teams:"
-        assert names["inlines"][0]["text"] == ("Team 1" if not i else "Team 1 · Team 2")
-        assert (names["inlines"][0].get("color") == "Attention") == (i == 1)
+        if i:
+            assert card["body"][1]["inlines"][0]["text"] == f"#Update {i:02d} !!!"
+        line, mention = card["body"][2:4] if i else card["body"][1:3]
+        runs = line["inlines"]
+        assert all(r["size"] == "Default" for r in runs)
+        assert "".join(r["text"] for r in runs) == "Assigned teams: " + ("Team 1" if not i else "Team 1 · Team 2")
+        assert (runs[-1].get("color") == "Attention") == (i == 1)
         assert mention["type"] == "TextBlock" and mention["text"] == "<at>Phi Tinh</at>"
         assert card["msteams"]["entities"][0]["mentioned"]["id"] == person["upn"]
 
@@ -576,7 +578,7 @@ def test_failed_update_keeps_snapshot_and_only_mentions_assigned_people(client, 
     assert client.patch(sub, json={"note": "secret", "team_ids": [team],
                                    "drawing_teams": dict.fromkeys(payload["drawing_ids"], team)}).status_code == 200
     previous = client.get(path).json()
-    assert "Assigned teams:\nTeam 1\n01 · Index 0\n02 · Index 0" in previous["changes"]
+    assert "Assigned teams: Team 1\n01 · Index 0\n02 · Index 0" in previous["changes"]
     assert "· Team:" not in previous["changes"]
     assert [p["text"] for p in previous["update_parts"] if p["changed"]] == ["Team 1", "\nSubject: #Update 01 !!!"]
     assert client.post(path, json=dict(operation="update", version=previous["version"], text=previous["changes"])).status_code == 502
@@ -607,7 +609,7 @@ def test_numbered_updates_are_per_submission_and_compare_to_last_accepted_card(c
             assert client.patch(sub, json={"note": "New note"}).status_code == 200
         data = client.get(path).json()
         label = f"#Update {n:02d} !!!"
-        assert f"Submission #001\nSubject: Revision Block A {label}" in data["changes"]
+        assert f"Submission #001\nSubject: Revision Block A\n{label}" in data["changes"]
         assert len(calls) == n
         action = dict(operation="update", text=data["changes"], version=data["version"])
         assert client.post(path, json=action).status_code == 204

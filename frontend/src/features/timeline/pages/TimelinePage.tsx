@@ -20,6 +20,7 @@ import {
 } from '../../submissions/components/SubmissionFilters'
 import {
   updateSubmissionDate,
+  shiftSubmissions,
   updateSubmissionDuration,
   duplicateSubmission,
   deleteSubmission,
@@ -123,6 +124,21 @@ export function TimelinePage() {
       throw error
     }
   }
+  async function moveGroup(items: Submission[], days: number, restore: () => void) {
+    setDurationError(undefined)
+    if (!days) {
+      remember(restore, items)
+      return
+    }
+    try {
+      const updated = await perform(headers => shiftSubmissions(items, days, headers), restore)
+      workspace.refreshSubmissions(...updated)
+    } catch (error) {
+      restore()
+      setDurationError(error instanceof Error ? error.message : 'Could not move selected submissions.')
+      reload()
+    }
+  }
   async function duplicateTimelineSubmission(id: number) {
     setDurationError(undefined)
     try {
@@ -211,6 +227,7 @@ export function TimelinePage() {
           onOpen={workspace.select}
           onResizeDuration={resizeDuration}
           onMoveDate={moveSubmissionDate}
+          onMoveGroup={moveGroup}
           onDuplicate={duplicateTimelineSubmission}
           onDelete={deleteTimelineSubmission}
           onPickDay={ready ? workspace.create : undefined}
